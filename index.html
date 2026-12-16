@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Tracker</title>
+<link rel="stylesheet" href="css/styles.css">
+<script type="module" src="js/app.js"></script>
+<header><div class="wrap row">
+<strong class="brand"><span data-icon="layers"></span>Project Tracker</strong>
+<nav><button id="archive" data-icon="archive">Archived</button>
+<button id="import" data-icon="upload">Import</button>
+<button id="export" data-icon="download">Export</button></nav>
+<input hidden type="file" accept=".json,application/json" id="file">
+</div></header>
+<main class="wrap">
+<nav id="pages" aria-label="Tracker views">
+<button id="home" data-icon="grid">Dashboard</button>
+<button id="upcoming" data-icon="clock">Today &amp; Upcoming</button>
+<button id="schedule" data-icon="calendar">Calendar</button>
+<button id="timeline" data-icon="list">Timeline</button>
+<button id="ideas">Ideas</button><button id="templates">Templates</button>
+</nav>
+<p id="warning" role="alert" hidden></p>
+<div class="row"><h1 id="title">Overview</h1><button class="primary" id="new" data-icon="plus">New project</button></div>
+<div class="row sectionBar"><div class="tabs" id="sections" role="group" aria-label="Section">
+<button data-icon="grid">All</button><button data-icon="work">Work</button><button data-icon="personal">Personal</button>
+</div>
+<div class="tools"><button id="capture" data-icon="plus">Capture</button><button id="help" aria-haspopup="dialog">Help</button><button id="assistant">✦ AI assistant</button></div></div>
+<div id="extra" hidden></div>
+<div id="dashboard">
+<section id="summary" aria-label="Project totals"></section>
+<div class="row heading"><h2 id="listTitle">Projects</h2><button id="recent" data-icon="clock">Recently updated</button></div>
+<div class="toolbar">
+<label class="search" data-icon="search"><input type="search" id="search" placeholder="Search projects..." aria-label="Search projects"></label>
+<button id="filters" aria-expanded="false" aria-controls="panel" data-icon="filter">Filters</button>
+<label class="sort" data-icon="sort"><select id="sort" aria-label="Sort projects"><option>Last updated</option><option>Target date</option><option>Priority</option><option>Name</option></select></label>
+<div class="tabs" id="views" role="group" aria-label="Project view"><button data-icon="grid" aria-label="Card view"></button><button data-icon="list" aria-label="Compact list view"></button><button data-icon="calendar" id="calendarView">Calendar</button></div>
+</div>
+<form id="panel" hidden>
+<label>Status<select name="status"></select></label><label>Priority<select name="priority"></select></label>
+<label>Tag<select name="tag"></select></label>
+<label>Target from<input name="from" type="date"></label><label>Target through<input name="to" type="date"></label>
+</form>
+<div id="result" role="status"></div>
+<section id="calendar" aria-label="Project calendar" hidden>
+  <div class="calendarBar">
+    <h3 id="period" aria-live="polite"></h3>
+    <div class="calendarNav">
+      <button id="previous" aria-label="Previous period">‹</button>
+      <button id="today">Today</button>
+      <button id="next" aria-label="Next period">›</button>
+    </div>
+    <div class="tabs" role="group" aria-label="Calendar range">
+      <button id="month">Month</button><button id="week">Week</button>
+    </div>
+  </div>
+  <div id="days"></div>
+  <p id="calendarEmpty" role="status"></p>
+</section>
+<section id="projects" aria-label="Project results"></section>
+<section id="empty">
+<svg viewBox="0 0 240 112" width="220" aria-hidden="true" fill="none" stroke="#317968" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="159" cy="50" r="27" fill="#ffe3a9" stroke="none"/>
+<path d="M26 95L75 48Q79 44 83 49L122 95M121 95L169 62Q173 59 177 63L216 95" fill="#deeee5"/>
+<path d="M54 95L115 30L179 95Z" fill="#f7fbf6"/><path d="M115 30L179 95H136L112 63L124 57Z" fill="#abdbca" stroke="none"/>
+<path d="M93 54L105 56L114 48L124 57L137 53M115 30V5" /><path d="M116 6Q123 2 131 6T148 6V21Q140 25 131 21T116 21Z" fill="#17836b"/>
+<path d="M14 95H226M55 102H90M143 105H179M35 45H59M179 27H203M186 33H215" stroke="#8ebbae"/>
+<path d="M23 95V84H15L23 65L31 84H23M201 95V82H191L201 56L211 82H201" fill="#85c3aa"/>
+</svg>
+<h3></h3><p></p><button class="primary" id="first"></button>
+</section>
+</div></main>
+<dialog><div class="row"><h2 id="dialogTitle"></h2><button aria-label="Close" data-icon="close" id="close"></button></div>
+<div id="body"></div><p role="alert" id="error"></p></dialog>
+<template id="editor"><form>
+<label>Project name<input required name="name" pattern=".*\S.*" autofocus></label>
+<label>Description<textarea name="description"></textarea></label>
+<div class="fields"><label>Section<select name="section"></select></label>
+<label>Status<select name="status"></select></label>
+<label>Priority<select name="priority"></select></label></div>
+<div class="fields"><label>Start date<input type="date" name="start"></label>
+<label>Target date<input type="date" name="target"></label></div>
+<label>Project objective or success criteria<textarea name="goal"></textarea></label>
+<label>Tags (comma separated)<input name="tags"></label>
+<label>Add a note<textarea name="note"></textarea></label>
+<div class="actions"><button class="primary">Save project</button></div>
+</form></template>
+</html>

@@ -1,1 +1,141 @@
-# project-tracker
+# Project Tracker
+
+A personal dashboard for Work and Personal projects. Built with HTML, CSS and JavaScript modules. No build step or package installation is required.
+
+## Run locally
+
+From the repository root, with Python 3 installed, run
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [localhost:8000](http://localhost:8000) in a modern browser. Use the same address and port each time. Opening the HTML file directly can block JavaScript modules.
+
+## Using the tracker
+
+- Select **New project** to add a project. Choose a section, status and priority. Add a description, dates, goal, tags and notes as needed.
+- Select a project name to view its dated activity, edit it, add notes, duplicate it or archive it. Copies start with a new history and Not started status.
+- Change status directly on a card or list row. Reopen returns a completed project to In progress.
+- Search names, descriptions, notes and tags. Filter by status, priority, tag and inclusive target dates. Sort by last update, target date, priority or name. Recently updated shows the five most recent matches.
+- All, Work and Personal determine dashboard counts. List filters and search leave the counts unchanged. Total active includes completed projects. Due soon includes unfinished projects due today through seven days ahead, using local calendar dates. Earlier dates are overdue.
+- Archived projects are excluded from the dashboard. Open **Archived** to restore a project with its history or permanently delete it after confirmation.
+
+Select any dashboard total to see every matching project in the current section. This clears search, filters and the latest-five restriction. Use **Total active** or **Clear filters** to return to the full list.
+
+## Import Tasks
+
+Open a project or its **Goal → Checklist** and select **Import Tasks**. The header **Import** button is for tracker JSON backups.
+
+1. Choose **Paste Task List** (List or CSV), or **Upload Task File** for a UTF-8 `.txt`, `.md` or `.csv` file. Use up to 500 entries and 10,000 source lines per preview. Files are limited to 1 MiB.
+2. Choose **Preview Tasks**. Pick a project and optionally a goal. The starting project or goal is selected automatically.
+3. Edit titles and completion boxes. Expand each row for description, priority, status and due date. Use the arrows, Remove or Add task to adjust the list.
+4. Resolve ambiguous lines and duplicates. Select **Import Tasks** to append the ready entries in one save. Cancel leaves saved work unchanged. Going back to the input and generating a new preview starts over from the source.
+
+Example list
+
+```text
+1. Collect footage
+   Sort clips by location.
+2) Design homepage
+- [x] Confirm photo permissions
+* [ ] Review mobile layout
+```
+
+Each numbered, bulleted or checkbox entry becomes an independent task. Checked items start completed. Indented prose continues the description. Markdown # headings are shown as skipped lines that can be included. Unmarked lines require a choice. For an indented list choose **Separate task** or **Subtask**. A subtask needs its parent earlier in the batch. Each counts separately and parent completion never changes the children. Deleting a parent keeps its subtasks.
+
+Example task CSV
+
+```csv
+title,description,status,priority,due_date,completed
+Collect footage,"Review clips, choose openers",In progress,High,2027-01-05,false
+Review layout,,,,,true
+```
+
+Only the title column is required. Optional fields default to an empty description, Not started, Medium priority and no due date. Supported statuses are Not started, In progress, On hold and Completed. Priorities are Low, Medium and High. Dates use YYYY-MM-DD. Completion accepts true/false, yes/no and 1/0. If both status and completion are specified, they must agree. Quoted fields can contain commas, newlines or doubled quotes. Fix errors using the reported source line and preview again.
+
+Duplicate checks ignore case and surrounding spaces. General imports check the entire destination project. Goal imports check its own checklist. Choose Skip duplicate, Import separately or Edit title. Nothing is automatically merged. Saved tasks keep their own IDs, timestamps, completion and project or goal links. A failed save leaves the preview available to retry.
+
+Parsing and preview work locally. Under a row's details, optional **Suggest with AI** lets you review one title before sending a confirmed request. Suggestions can update a draft description, priority and due date. Goal grouping is advisory. The file and remaining rows are never sent automatically.
+
+## Goal planning
+
+Open a project and choose **Add goal**. The original project objective stays editable. **Use objective as success criteria** copies it into a draft without changing the original. Each goal has a description, motivation, success criteria, status, priority, optional date and timestamps.
+
+- **Overview** shows the goal and its next action. Edit, duplicate or archive from here. Open Archived goals inside the project to restore a goal. Archived goals and their checklist deadlines leave scheduling views. Their tasks still count toward project progress.
+- **Checklist** lets you add a title quickly or assign an existing general project task. Select a title to edit notes, due date, priority or assignment. Choose General project task to detach it. Use the arrows to reorder items. Completed rows stay visible unless you select Hide completed. Open More for move and delete actions.
+- **Guide** presents ordered instructions, expected results, durations and optional resource links. Enter one HTTP or HTTPS link per line. Link a step to a checklist item to complete or reopen the same task from either view. The next unfinished linked step is highlighted. Removing or moving the task to another goal preserves the instructions as information.
+- The bar shows completed checklist items divided by all items, with the task count and a percentage rounded to one decimal when needed. Empty checklists show 0%. At 100%, review the success criteria and explicitly mark the goal complete. Guide steps add no extra progress. Each task belongs to at most one goal and counts once per project.
+- **Suggest a plan** is optional. Review or redact the description and success criteria, preview the exact request, then confirm one Gemini call. Select and edit individual action and instruction pairs before saving. Unselected proposals are discarded. Manual planning works with AI disabled.
+
+## Tasks and milestones
+
+Select a project name and use **Add task** or **Add milestone**. Select an item title to edit or delete it. Permanent deletion requires confirmation. Tasks use the same statuses and priorities as projects. Milestones require a target date. Completing an item records the completion time and reopening clears it.
+
+Check or uncheck a row to save completion immediately. Use Edit to change its details and More for keyboard-accessible move and delete actions. The project task array sets project order, and position sets order within a goal. Hidden rows still count. Progress counts completed tasks divided by all tasks, including individual recurring occurrences. Projects without tasks show **No tasks yet**. Milestones and the independently editable project status do not affect this calculation. Archiving keeps the entire project together. Duplication resets completions and creates fresh IDs.
+
+Choose **Repeat** and a due date for daily, weekly or monthly tasks. Completing a task creates one successor based on its scheduled date, even when that date has already passed. Monthly schedules clamp to the last available day and return to the original day when possible. Reopening and completing the same occurrence again does not create another successor. Select **None** to stop future generation. Existing occurrences remain, including any already scheduled. Copies and templates take one task per series.
+
+## Calendar, upcoming work and timeline
+
+- **Calendar** shows Monday–Sunday weeks or full months. Use the arrows and Today, or the mobile agenda. Select an event to open it. Goal deadline and Checklist deadline entries appear once each. Status and priority apply to the event. Open milestones use Not started and inherit project priority. Search, tags and target ranges apply to the parent project. Dates use the local calendar.
+- **Today & Upcoming** groups unfinished project and goal deadlines, checklist items, tasks and milestones into overdue, today, tomorrow and days two through six from today. Complete tasks directly. An unfinished child remains visible even when its parent is completed. Archived projects and their children are excluded.
+- **Timeline** groups overlapping projects by section. Use **Fit all** for the full span, **Today** for the current month, or the month controls. Select a row to open details. Missing dates appear separately. The editor rejects reversed ranges.
+
+## Ideas and templates
+
+**Capture** needs only a title. Open **Ideas** to edit, delete or convert an idea into a Work or Personal project. Conversion saves the new project and removes the idea in the same write.
+
+Open a project and choose **Save as template**. Choose fixed dates or specify a reference start for relative dates. Under **Templates**, edit the structure independently or choose **Use template**. Templates retain goals and guide text. Copies get fresh IDs with links remapped to the copied tasks. Relative templates ask for a start date and shift all targets by the same number of calendar days. Review the draft before saving.
+
+## Built-in help
+
+Select **Help** beside AI assistant, type a tracker question and press Enter, or browse topics. Answers use local keyword matching and work offline once the page has loaded. Help never reads projects, sends questions to a provider or uses an API key. Closing the dialog clears the conversation.
+
+## Storage and backups
+
+Projects stay in localStorage in this browser profile and origin. They do not sync across devices. Clearing site data or ending private browsing can erase projects. Export backups regularly.
+
+The storage key remains `project-tracker.v1`. Versions 1–3 upgrade in memory to schema 4. The first persistent write keeps a migration snapshot in the same browser using the key suffix `.original`, `.v2-original` or `.v3-original` as applicable. Earlier copies are preserved. Existing IDs, completion records and project relationships remain intact. Unknown task creation and update dates are left null. New task records include timestamps and optional parent task IDs. If the write fails the original remains unchanged. Close older tabs before editing. Older application versions cannot read version 4.
+
+**Export** downloads version 4 JSON including projects, goals, guide steps, checklist links, notes, archives, activity, tasks, milestones, recurrence, ideas and templates. CSV includes project rows only. Formula-like fields are prefixed with an apostrophe for spreadsheet safety. Neither format includes AI credentials or quota counters.
+
+**Import** accepts versions 1 through 4 of tracker JSON. Review counts and conflicts first. Task and milestone counts cover projects, including archived ones. Templates are counted separately.
+
+- **Merge** adds new records, skips identical ones and keeps local versions on ID conflicts. Each project or template and all its children form one unit. A conflict anywhere in that unit skips the entire incoming unit. A converted idea cannot be merged back while its resulting project is present.
+- **Replace all** confirms destructive replacement. Before writing, the tracker tries to keep one previous snapshot at `project-tracker.v1.recovery`. Download it from **Export → Download recovery JSON** and import that file to restore it. If the copy fails, download the current JSON before deciding whether to proceed. Recovery copies share browser storage and do not replace external backups.
+
+Storage is limited. If reading fails, the app warns that work is temporary and leaves the original untouched. Export temporary work before leaving. Task and goal edits, idea conversion and imports require working persistent storage. A failed persistent write leaves the previous data in place. Changes in another tab can prevent saving. Use one tab at a time.
+
+## Optional AI planning assistant
+
+The static server above supports the full tracker without AI. To use the assistant, stop that server and run the following from the repository root with Python 3.11+ and system time zone data.
+
+```sh
+python3 -m server.server
+```
+
+Keep using [localhost:8000](http://localhost:8000) to retain access to the same browser data. The server listens on loopback only. Use it locally, without port sharing or public exposure. The assistant starts disabled.
+
+### Free-only setup
+
+1. Check [Google's billing rules](https://aistudio.google.com/docs/billing), [Gemini 3.5 Flash-Lite pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) and [active quotas](https://aistudio.google.com/rate-limit). Use only a dedicated, eligible Free Tier project without a billing account, payment method or paid credits. Do not share its quota with other apps. If free access or limits are unclear, leave AI disabled.
+2. Set server environment variables in a private terminal or process manager. Supply `GEMINI_API_KEY` through a secret manager or a hidden Bash prompt such as `read -rs -p 'Gemini key: ' GEMINI_API_KEY; export GEMINI_API_KEY`. Never paste a key in the browser, repository, command history or a log.
+3. Set `AI_FREE_RPD`, `AI_FREE_RPM` and `AI_FREE_TPM` to the verified integer daily request, per-minute request and per-minute token limits. Set `AI_FREE_TPD` if there is a daily token cap. Only after verification set `AI_FREE_TIER_CONFIRMED=1` and `AI_ENABLED=1`. Export these values to the server process and restart it. Leave AI off if additional provider restrictions cannot be enforced.
+4. Open **AI assistant** and check the displayed allowance. The app cannot independently verify a key's billing status or guarantee provider billing behavior. Terms and quotas can change. Recheck periodically and disable AI if eligibility changes.
+
+Only the fixed Gemini model receives confirmed requests. No external tools, model fallback or automatic retries are used. The preview is assembled on the local server. Check the complete body before sending. Google may use free-tier content to improve products. Avoid confidential information. Notes, other projects and activity are excluded. Review drafts in the project editor, then save explicitly. Plan suggestions can include editable task and milestone drafts. Discard unwanted items before saving the project. Summaries and next steps can be added as notes.
+
+### Limits and recovery
+
+- `AI_DAILY_LIMIT` defaults to 10 and can be lowered to 1–9. The smaller configured provider allowance wins. One attempt per 60 seconds, at most 3,000 input characters, 7,000 serialized UTF-8 bytes and 800 output tokens. The server budgets 8,192 tokens per attempt and requires at least that many per minute. Failed attempts still count. The provider connection uses a 20-second timeout.
+- Usage, last request, reset, provider blocks and reminder state are in `~/.project-tracker/usage.sqlite3`, outside the served files. Keep this durable file across restarts. It contains no project content or key. All clients of this server share it. Separate servers on different devices cannot coordinate limits.
+- Daily usage resets at midnight Pacific time. `AI_REMINDERS` defaults to `75,90` percent. 100% is always included. The panel checks on opening, after an attempt, or when you select **Check usage**. After a reset, review and confirm a fresh request.
+- Daily provider exhaustion blocks calls through reset. If a rate limit or access failure has no definite reset, requests stay blocked until manual verification. After the next Pacific midnight and only after confirming a new provider period, free eligibility and available quota, run `python3 -m server.usage` with the same environment and follow its prompt. This releases an uncertain provider block without resetting counters. Never clear the database to bypass a limit.
+- To disable AI, unset `AI_ENABLED` and restart. No tracker data migration is needed.
+
+Run the isolated server checks with `python3 -m unittest discover -s tests`. They use temporary databases and simulated responses.
+
+## Checks
+
+Run `node tests/task-import.mjs` for bulk task checks and `node tests/tracker.mjs` with Node.js 24 for project, migration, date, recurrence, template, timeline and backup checks. Node is only needed for these checks. Run `python3 -m unittest discover -s tests` for server tests. Browser checks should use an isolated profile so they cannot change saved projects.
