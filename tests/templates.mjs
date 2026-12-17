@@ -79,7 +79,7 @@ test('backup round trips validate template dependencies and independent template
   assert.deepEqual(parse(serialize(state([project],[]))).projects[0].tasks,project.tasks)
 })
 
-test('a failed template write leaves storage intact and the same draft can be retried',()=>{
+test('a failed template write leaves storage intact and the same draft can be retried',async()=>{
   const {projects,template}=setup()
   let raw=serialize(state(projects,[]))
   const previous=raw
@@ -90,11 +90,11 @@ test('a failed template write leaves storage intact and the same draft can be re
   }}
   try {
     const draft={...read(assert.fail),templates:[template]}
-    assert.throws(()=>save(draft,true),/Storage full/)
+    await assert.rejects(()=>save(draft,true),/Storage full/)
     assert.equal(raw,previous)
     assert.equal(draft.templates.length,1)
     blocked=false
-    assert(save(draft,true))
+    assert(await save(draft,true))
     assert.equal(parse(raw).templates[0].id,template.id)
   } finally {delete globalThis.localStorage}
 })

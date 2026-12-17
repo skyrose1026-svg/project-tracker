@@ -448,7 +448,7 @@ article .name{max-width:100%;overflow-wrap:anywhere}
 .taskViewSwitcher { display:flex; flex-wrap:wrap; gap:.2rem; margin-bottom:.6rem }
 .taskViewSwitcher button { flex:0 1 auto }
 .taskFilters { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; margin-top:.6rem }
-.taskFilters label { margin:0; flex:1 1 8rem; min-width:0 }
+.taskFilters label { margin:0; flex:1 1 10rem; min-width:0 }
 .taskFilters label:first-child { flex-basis:12rem }
 .taskViewScroll { max-width:100%; overflow:auto; padding:3px; overscroll-behavior-x:contain }
 .taskList :focus-visible { outline:2px solid var(--green); outline-offset:2px }

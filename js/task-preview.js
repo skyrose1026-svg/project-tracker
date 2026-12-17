@@ -89,14 +89,14 @@ export function previewTasks(rows,context,back) {
   const note=el('small')
   root.append(mode,destination,note,count,list,add,actions)
   let busy=false
-  function confirm() {
+  async function confirm() {
     if(busy || !root.isConnected || rows.length>maxImportRows) return
     const {ready,issues}=evaluate(rows,selected())
     if(!ready.length || issues.size || !context.save) return
     busy=true
     submit.disabled=true
     try {
-      if(context.save(selected(),goal.value||null,ready)) return
+      if(await context.save(selected(),goal.value||null,ready)) return
     } catch(error) { $('error').textContent=error.message }
     busy=false
     refresh()

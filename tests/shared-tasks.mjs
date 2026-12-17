@@ -28,7 +28,7 @@ function edit(projects,index,fields) {
   return changeAssignments(projects,p,change(p,itemChange(p,'tasks',p.tasks[0],fields)))
 }
 
-test('schema 4 migrates existing IDs, completion, and assignment and retains the old snapshot',()=>{
+test('schema 4 migrates existing IDs, completion, and assignment and retains the old snapshot',async()=>{
   const {first,second}=setup()
   const old=change(first,itemChange(first,'tasks',null,{...fields,status:'Completed'}))
   const raw=serialize(state([old,second],4))
@@ -40,7 +40,7 @@ test('schema 4 migrates existing IDs, completion, and assignment and retains the
   assert.equal(stored.get(key),raw)
   assert.deepEqual(migrated.projects[0].tasks,old.tasks)
   assert.equal(migrated.projects[1].tasks.length,0)
-  assert(save(migrated))
+  assert(await save(migrated))
   assert.equal(stored.get(key+'.v4-original'),raw)
   assert.deepEqual(parse(stored.get(key)),migrated)
   delete globalThis.localStorage
@@ -143,7 +143,7 @@ test('recurrence generates one shared successor and can stop across split assign
   assert.doesNotThrow(()=>parse(serialize(state(stopped))))
 })
 
-test('failed and concurrent saves leave the previous data and draft intact',()=>{
+test('failed and concurrent saves leave the previous data and draft intact',async()=>{
   const key='project-tracker.v1'
   const before=state(share(setup()))
   let stored=serialize(before)
@@ -155,14 +155,14 @@ test('failed and concurrent saves leave the previous data and draft intact',()=>
   }}
   const loaded=read(assert.fail)
   const draft=state(edit(loaded.projects,1,{title:'Keep this edit'}))
-  assert.throws(()=>save(draft,true),/Storage full/)
+  await assert.rejects(()=>save(draft,true),/Storage full/)
   assert.equal(parse(stored).projects[0].tasks[0].title,fields.title)
   assert.equal(draft.projects[0].tasks[0].title,'Keep this edit')
   fail=false
-  assert(save(draft,true))
+  assert(await save(draft,true))
   const external=serialize(state(edit(draft.projects,0,{title:'Another tab'})))
   stored=external
-  assert.throws(()=>save(draft,true),/another tab/)
+  await assert.rejects(()=>save(draft,true),/another tab/)
   assert.equal(stored,external)
   delete globalThis.localStorage
 })

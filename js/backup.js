@@ -1,4 +1,5 @@
 import {storageVersion,uniqueTasks} from './shared-tasks.js'
+import {key,today} from './dates.js'
 import {frequencies} from './recurrence.js'
 import {choices,projectNameKey} from './projects.js'
 const fields = ['id','name','section','status','priority','description','start','target','goal','tags','archived','created','updated','history']
@@ -18,10 +19,13 @@ export function resourceLink(value) {
 export function parse(raw) {
   let data
   try { data=JSON.parse(raw) } catch { throw Error('Invalid JSON. Choose a Project Tracker JSON backup.') }
+  if(Number.isInteger(data?.version) && data.version>storageVersion)
+    throw Error('Backup version '+data.version+' is newer than this tracker. Use a tracker that supports that version.')
   if(![1,2,3,4,storageVersion].includes(data?.version) || !Array.isArray(data.projects)) throw Error('Expected a version 1–5 backup with a projects array.')
   if(data.version>=2 && (!Array.isArray(data.ideas)||!Array.isArray(data.templates)))
     throw Error('This version requires idea and template lists.')
   const shared=data.version===storageVersion
+  if(!shared && Object.hasOwn(data,'tasks')) throw Error('Versions 1–4 must store tasks inside their projects.')
   const records=new Map()
   const referenced=new Set()
   if(shared) {
@@ -40,6 +44,7 @@ export function parse(raw) {
   function children(p,check,live=false) {
     if(data.version<3 && p.goals===undefined) p.goals=[]
     check(Array.isArray(p.goals),'goals')
+    for(const kind of ['tasks','milestones']) check(Array.isArray(p[kind]),kind)
     for(const g of p.goals) {
       check(filled(g?.id) && !ids.has(g.id) && g.projectId===p.id,'goal ID or parent')
       ids.add(g.id)
@@ -57,17 +62,16 @@ export function parse(raw) {
       }
     }
     for(const kind of ['tasks','milestones']) {
-      check(Array.isArray(p[kind]),kind)
       for(const [i,x] of p[kind].entries()) {
-        if(live && kind==='tasks' && x.projectId!==p.id) continue
+        if(live && kind==='tasks' && x?.projectId!==p.id) continue
         check(filled(x?.id) && !ids.has(x.id) && x.projectId===p.id,kind+' ID or parent')
         ids.add(x.id)
         check(filled(x.title) && string(x.description) && (x.target==='' || day(x.target)),kind+' details')
         check(x.completedAt===null || timestamp(x.completedAt),kind+' completion')
         if(kind==='tasks') check(choices.status.includes(x.status) && choices.priority.includes(x.priority)
           && (x.status==='Completed')===!!x.completedAt,'task status or priority')
+        if(x.archived!==undefined) check(typeof x.archived==='boolean',kind==='tasks'?'task archive flag':'milestone archive flag')
         if(kind==='tasks') {
-          if(x.archived!==undefined) check(typeof x.archived==='boolean','task archive flag')
           for(const field of ['created','updated']) {
             if(x[field]===undefined) x[field]=null
             check(x[field]===null || timestamp(x[field]),'task '+field+' timestamp')
@@ -115,12 +119,16 @@ export function parse(raw) {
     check(filled(p.id) && !ids.has(p.id),'unique ID')
     ids.add(p.id)
     if(shared) {
+      check(!Object.hasOwn(item,'tasks'),'version 5 task layout (use taskIds and the shared task list)')
       check(Array.isArray(item.taskIds) && new Set(item.taskIds).size===item.taskIds.length &&
         item.taskIds.every(id=>records.has(id)) && Array.isArray(item.milestones),'task assignments or milestones')
       p.tasks=item.taskIds.map(id=>records.get(id))
       for(const task of p.tasks) if(task.projectId===p.id) referenced.add(task.id)
       delete p.taskIds
-    } else if(data.version>=2) check(Array.isArray(item.tasks) && Array.isArray(item.milestones),'task or milestone list')
+    } else {
+      check(!Object.hasOwn(item,'taskIds'),'legacy task layout (use embedded tasks)')
+      if(data.version>=2) check(Array.isArray(item.tasks) && Array.isArray(item.milestones),'task or milestone list')
+    }
     if(p.sourceIdeaId!==undefined) {
       check(filled(p.sourceIdeaId) && !ids.has(p.sourceIdeaId),'original idea ID')
       ids.add(p.sourceIdeaId)
@@ -178,11 +186,15 @@ export function csvCell(value) {
 export function download(data,format) {
   const json=format==='json'
   const content=json?serialize(data):[fields.join(','),...data.projects.map(p=>fields.map(k=>csvCell(p[k])).join(','))].join('\r\n')
+  if(json) parse(content)
+  downloadFile(content,'projects-'+key(today())+'.'+format,json?'application/json':'text/csv;charset=utf-8')
+}
+export function downloadFile(content,name,type) {
   const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([content],{type:json?'application/json':'text/csv;charset=utf-8'}))
-  link.download='projects-'+new Date().toISOString().slice(0,10)+'.'+format
-  link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  link.href=URL.createObjectURL(new Blob([content],{type}))
+  link.download=name
+  try {link.click()}
+  finally {setTimeout(()=>URL.revokeObjectURL(link.href),30000)}
 }
 
 export function counts(data) {
@@ -227,10 +239,15 @@ function projectGroups(projects) {
 
 export function mergePreview(local,incoming) {
   const merged={...incoming,...local}
-  const conflicts=[],existing=new Map()
-  let identical=0,added=0
+  // Compare the same representation on both sides, including optional migration defaults.
+  const comparableLocal=parse(serialize(local))
+  incoming=parse(serialize(incoming))
+  const conflicts=[],addedItems=[],identicalItems=[],existing=new Map()
+  const acceptedProjects=new Set()
+  const label=(kind,row)=>kind+' · '+row.name+' ('+row.id+')'
   const groups=['projects','ideas','templates']
   const known=new Map(uniqueTasks(local.projects).map(t=>[t.id,t]))
+  const comparableTasks=new Map(uniqueTasks(comparableLocal.projects).map(t=>[t.id,t]))
   const projectNames=new Set(local.projects.map(p=>projectNameKey(p.name)))
   const same=(a,b)=>encode(canonical(a))===encode(canonical(b))
   function identities(row,kind) {
@@ -243,7 +260,19 @@ export function mergePreview(local,incoming) {
     if(kind==='projects' && row.sourceIdeaId) ids.push('record:'+row.sourceIdeaId)
     return ids
   }
-  for(const kind of groups) for(const row of local[kind]) {
+  function conflictsWithLocalProject(row) {
+    const reusable=new Set()
+    for(const task of row.tasks) {
+      const id='record:'+task.id
+      const series=task.recurrence && 'series:'+task.recurrence.series
+      if(!existing.has(id) && !existing.has(series)) continue
+      if(!same(comparableTasks.get(task.id),task)) return true
+      reusable.add(id)
+      if(series) reusable.add(series)
+    }
+    return identities(row,'projects').some(id=>existing.has(id) && !reusable.has(id))
+  }
+  for(const kind of groups) for(const row of comparableLocal[kind]) {
     for(const id of identities(row,kind)) existing.set(id,{row,kind})
   }
   for(const kind of groups) {
@@ -254,35 +283,33 @@ export function mergePreview(local,incoming) {
         const differences=[]
         for(const row of item) {
           const match=existing.get('record:'+row.id)
-          if(match?.kind===kind && same(match.row,row)) identical++
-          else if(identities(row,kind).some(id=>{
-            const old=existing.get(id)
-            if(!old) return false
-            const tasks=row.tasks.filter(t=>'record:'+t.id===id || 'series:'+t.recurrence?.series===id)
-            return old.kind!==kind || !tasks.length || tasks.some(t=>!same(known.get(t.id),t))
-          })) differences.push(row)
+          if(match?.kind===kind && same(match.row,row)) identicalItems.push(label(kind,row))
+          else if(conflictsWithLocalProject(row)) differences.push(row)
           else pending.push(row)
         }
         const pendingNames=pending.map(row=>projectNameKey(row.name))
         if(differences.length || new Set(pendingNames).size!==pendingNames.length ||
           pendingNames.some(name=>projectNames.has(name))) {
-          for(const row of [...differences,...pending]) conflicts.push(kind+' · '+row.name+' ('+row.id+')')
+          const reason=differences.length?'conflicting record in linked group':'duplicate project name'
+          for(const row of [...differences,...pending]) conflicts.push(label(kind,row)+' — '+reason)
         } else {
-          // An unchanged owning project can supply the canonical object to new views.
-          merged.projects.push(...pending.map(row=>({...row,tasks:row.tasks.map(t=>known.get(t.id)||t)})))
+          for(const row of pending) acceptedProjects.add(row)
           pendingNames.forEach(name=>projectNames.add(name))
-          added+=pending.length
         }
         continue
       }
       const match=identities(item,kind).map(id=>existing.get(id)).find(Boolean)
       if(!match) {
         merged[kind].push(item)
-        added++
+        addedItems.push(label(kind,item))
       } else if(match.kind===kind && same(match.row,item)) {
-        identical++
-      } else conflicts.push(kind+' · '+item.name+' ('+item.id+')')
+        identicalItems.push(label(kind,item))
+      } else conflicts.push(label(kind,item)+' — conflicting record ID')
     }
   }
-  return {merged,conflicts,identical,added}
+  for(const row of incoming.projects) if(acceptedProjects.has(row)) {
+    merged.projects.push({...row,tasks:row.tasks.map(t=>known.get(t.id)||t)})
+    addedItems.push(label('projects',row))
+  }
+  return {merged,conflicts,addedItems,identicalItems,identical:identicalItems.length,added:addedItems.length}
 }

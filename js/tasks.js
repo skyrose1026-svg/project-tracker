@@ -41,7 +41,7 @@ export function childActions(modal,update,details,projects,detach,feedback) {
     }
     return assignmentIndex.get(task.id)||[]
   }
-  function save(p,kind,x,fields,back=true) {
+  async function save(p,kind,x,fields,back=true) {
     const {assignments,...values}=fields||{}
     let changes
     try {changes=itemChange(p,kind,x,fields?values:null)}
@@ -57,7 +57,7 @@ export function childActions(modal,update,details,projects,detach,feedback) {
       if(assignments && x) links.set(x.id,assignments)
       for(const task of added) links.set(task.id,assignments || (x?assigned(x).map(p=>p.id):[p.id]))
     }
-    const updated=update(p,changes,undefined,links)
+    const updated=await update(p,changes,undefined,links)
     if(updated && back) (typeof back==='function'?back:details)(updated)
     return updated
   }
@@ -104,7 +104,7 @@ export function childActions(modal,update,details,projects,detach,feedback) {
       modal('Delete milestone?',el('p','Permanently delete “'+x.title+'”?'),
         button('Cancel',()=>editor(p,kind,x,back)),button('Delete permanently',()=>save(p,kind,x,null,back),'danger')),'danger'))
     form.append(actions)
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
       e.preventDefault()
       if(!form.isConnected) return
       const {state,...values}=Object.fromEntries(new FormData(form))
@@ -114,7 +114,7 @@ export function childActions(modal,update,details,projects,detach,feedback) {
         values.assignments=picker.selected()
         if(!values.assignments.length) return $('error').textContent='Choose at least one project.'
       } else values.completedAt=state==='Completed'
-      if(save(p,kind,x,values,back) && task) feedback('Task saved.')
+      if(await save(p,kind,x,values,back) && task) feedback('Task saved.')
     }
     modal((x?'Edit ':'Add ')+label,form)
   }
@@ -173,9 +173,9 @@ export function childActions(modal,update,details,projects,detach,feedback) {
       if(!selected.size) return
       const names=el('ul','','removalReview')
       for(const t of visible) if(selected.has(t.id)) names.append(el('li',t.title))
-      const confirm=button('Delete permanently',()=>{
+      const confirm=button('Delete permanently',async()=>{
         if(!confirm.isConnected) return
-        const next=update(p,syncTasks(p,p.tasks.filter(t=>!selected.has(t.id))))
+        const next=await update(p,syncTasks(p,p.tasks.filter(t=>!selected.has(t.id))))
         if(next) back(next)
       },'danger')
       modal('Remove '+selected.size+(selected.size===1?' task?':' tasks?'),

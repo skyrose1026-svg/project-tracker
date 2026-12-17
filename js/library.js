@@ -76,15 +76,15 @@ export function library(modal,commit,edit,getData) {
   }
   function remove(kind,item) {
     modal('Delete permanently?',el('p','Remove “'+item.name+'”?'),
-      button('Cancel',()=>$('close').click()),button('Delete permanently',()=>{
+      button('Cancel',()=>$('close').click()),button('Delete permanently',async()=>{
         const data=getData()
-        if(commit({...data,[kind]:data[kind].filter(x=>x.id!==item.id)},false,kind==='templates') && kind==='templates') {
+        if(await commit({...data,[kind]:data[kind].filter(x=>x.id!==item.id)},false,kind==='templates') && kind==='templates') {
           const notice=$('taskFeedback')
           notice.textContent='Template deleted. '
-          notice.append(button('Undo',()=>{
+          notice.append(button('Undo',async()=>{
             const current=getData()
             if(!current.templates.some(template=>template.id===item.id) &&
-              commit({...current,templates:[item,...current.templates]},false,true)) notice.hidden=true
+              await commit({...current,templates:[item,...current.templates]},false,true)) notice.hidden=true
           }))
           notice.hidden=false
         }
@@ -171,7 +171,7 @@ export function library(modal,commit,edit,getData) {
       items.forEach(row)
     }
     form.append(el('button','Save template','primary'))
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
       e.preventDefault()
       if(!form.isConnected) return
       const {mode,tags,guideContent,...fields}=Object.fromEntries(new FormData(form))
@@ -183,7 +183,7 @@ export function library(modal,commit,edit,getData) {
       const retained=new Set(result.tasks.map(t=>t.id))
       for(const task of result.tasks) if(!retained.has(task.parentTaskId)) task.parentTaskId=null
       result.goals=result.goals.map(g=>({...g,guide:g.guide.map(s=>retained.has(s.taskId)?s:{...s,taskId:null})}))
-      if(store('templates',result)) {
+      if(await store('templates',result)) {
         const notice=$('taskFeedback')
         notice.textContent='Template saved.'
         notice.hidden=false

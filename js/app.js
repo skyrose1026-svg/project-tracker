@@ -10,8 +10,8 @@ import {renderCalendar} from './calendar.js'
 import {openHelp} from "./help.js"
 import {childActions,draftChildren,appendTasks} from "./tasks.js"
 import {dashboardMatch,projectNameKey,metricMatch,copyChildren,choices,change,duplicate,due,matches,sorts} from './projects.js'
-import {read,save,protect,recovery} from './storage.js'
-import {parse,download,counts,mergePreview} from './backup.js'
+import {read,save,recovery,changed,trackerKey,StorageConflict,RecoveryFailure} from './storage.js'
+import {parse,download,downloadFile,counts,mergePreview} from './backup.js'
 import {$,el,button,field,options,summary,stamp,card,icon,completedProjectAction} from './ui.js'
 
 document.querySelectorAll('[data-icon]').forEach(n=>n.prepend(icon(n.dataset.icon)))
@@ -24,9 +24,9 @@ const warn=text=>{
 const children=childActions(modal,update,details,()=>projects,detach,taskFeedback)
 children.importTasks=(p,g)=>taskImport({p,g,modal,cancel:()=>g?goals.open(p,g,'Checklist'):details(p),
   projects:projects.filter(x=>!x.archived),
-  save(project,goalId,rows) {
+  async save(project,goalId,rows) {
     if(!projects.includes(project)) throw Error('Project changed. Reopen Import Tasks.')
-    const next=update(project,appendTasks(project,goalId,rows))
+    const next=await update(project,appendTasks(project,goalId,rows))
     if(!next) return false
     if(goalId) goals.open(next,next.goals.find(item=>item.id===goalId),'Checklist')
     else details(next)
@@ -40,6 +40,67 @@ catch { /* Preferences are optional when storage is unavailable. */ }
 let page="home"
 let undoAssignment
 let data=read(warn),projects=data.projects, metric="", section='All', archived=false, view=preferredView, recent=false
+let conflict=false, attempted=null, saving=false
+for(const type of ['beforeinput','keydown','click','submit','cancel','drop']) {
+  document.addEventListener(type,event=>{
+    if(saving) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  },true)
+}
+const recoveryActions=el('section','','sheet')
+const recoveryMessage=el('p')
+recoveryMessage.setAttribute('role','alert')
+const recoveryButtons=el('div','','actions')
+function exportState(state) {
+  try {
+    download(state,'json')
+  } catch(error) {recoveryMessage.textContent='Cannot export this version. '+error.message}
+}
+const exportAttempt=button('Download attempted save',()=>exportState(attempted))
+// A field transcript also preserves incomplete entries that cannot form a valid backup.
+const exportFields=button('Download editor fields',()=>{
+  const fields=Array.from($('body').querySelectorAll('input, select, textarea'),input=>({
+    label:input.getAttribute('aria-label') || input.labels?.[0]?.firstChild?.textContent?.trim() || input.name || input.type,
+    value:input.type==='checkbox' || input.type==='radio'?input.checked:input.value
+  }))
+  const projects=Array.from($('body').querySelectorAll('.projectPicker .projectTag'),chip=>chip.textContent)
+  downloadFile(JSON.stringify({editor:$('dialogTitle').textContent,fields,selectedProjects:projects},null,2),
+    'tracker-editor-fields.json','application/json')
+})
+const exportLatest=button('Download latest saved JSON',()=>{
+  try {
+    const raw=localStorage.getItem(trackerKey)
+    if(raw===null) throw Error('No saved tracker exists.')
+    exportState(parse(raw))
+  } catch(error) {recoveryMessage.textContent=error.message}
+})
+recoveryButtons.append(button('Download working JSON',()=>exportState(data)),exportAttempt,exportFields,exportLatest,
+  button('Reload latest',()=>{
+    if(window.confirm('Reload saved data and discard edits in this tab? Download your work first.')) location.reload()
+  }))
+recoveryActions.append(recoveryMessage,recoveryButtons)
+function updateRecoveryActions() {
+  recoveryActions.hidden=!conflict && !attempted
+  exportFields.hidden=!dialog.open || !$('body').querySelector('input,select,textarea')
+  exportAttempt.hidden=!attempted
+  exportLatest.hidden=!conflict
+  recoveryMessage.textContent=(conflict?'Tracker data changed in another tab. ':'')+
+    'Working JSON contains this tab’s tracker records. Download editor fields for reference, or submit a valid edit and download the attempted save as a tracker backup. Reload when ready.'
+  const anchor=dialog.open?$('dialogTitle').parentElement:$('warning')
+  if(anchor.nextElementSibling!==recoveryActions) anchor.after(recoveryActions)
+}
+function showConflict() {
+  conflict=true
+  updateRecoveryActions()
+}
+window.addEventListener('storage',event=>{
+  if(event.key!==trackerKey && event.key!==null) return
+  try {if(event.storageArea===localStorage && changed()) showConflict()}
+  catch(error) {warn('Cannot check saved data. Keep this page open and retry. '+error.message)}
+})
+updateRecoveryActions()
 for(const key of ['priority','status']) options(panel.elements[key],choices[key],'Any')
 const collection=library(modal,commit,edit,()=>data)
 $('capture').onclick=()=>collection.capture()
@@ -166,6 +227,7 @@ function render() {
   $('first').replaceChildren(...(completedOnly?['View completed']:archived?['Back to overview']:[icon('plus'),'Create project']))
   $('first').onclick=()=>completedOnly?selectMetric('Completed'):archived?$('archive').click():edit()
 }
+let openerProjectId
 function modal(title,...children) {
   $('dialogFeedback').hidden=true
   $('taskFeedback').hidden=true
@@ -177,12 +239,16 @@ function modal(title,...children) {
     const feedback=el('div','','actions')
     const status=el('span','Task removed from project.')
     status.setAttribute('role','status')
-    feedback.append(status,button('Undo',()=>{
-      if(commit(previous,false,true,true)) details(projects.find(item=>item.id===projectId))
+    feedback.append(status,button('Undo',async()=>{
+      if(await commit(previous,false,true,true)) details(projects.find(item=>item.id===projectId))
     },'undoAssignment'))
     $('body').prepend(feedback)
   }
-  if(!dialog.open) dialog.showModal()
+  if(!dialog.open) {
+    openerProjectId=document.activeElement?.dataset.projectId
+    dialog.showModal()
+  }
+  updateRecoveryActions()
   dialog.scrollTop=0
   const focus=dialog.querySelector('[autofocus]') || $('close')
   focus.focus()
@@ -191,22 +257,48 @@ $('close').onclick=()=>dialog.close()
 // Task mutations return directly to the workspace. Refresh the underlying view once on exit.
 let refreshOnClose=false
 dialog.addEventListener('close',()=>{
+  if(dialog.open) return
+  updateRecoveryActions()
   if(refreshOnClose) {
     refreshOnClose=false
     render()
   }
+  if(openerProjectId && document.activeElement===document.body) {
+    const opener=Array.from($('projects').querySelectorAll('[data-project-id]'))
+      .find(button=>button.dataset.projectId===openerProjectId)
+    const target=opener || $('listTitle')
+    if(!opener) target.tabIndex=-1
+    target.focus()
+  }
+  openerProjectId=undefined
 })
-function commit(next,importing=false,requirePersistent=false,keepWorkspace=false) {
+async function commit(next,importing=false,requirePersistent=false,keepWorkspace=false,recoveryData) {
+  if(saving) return
+  saving=true
+  document.documentElement.setAttribute('aria-busy','true')
   const state=Array.isArray(next)?{...data,projects:next}:next
   try {
-    if(!save(state,importing || requirePersistent)) warn('Temporary changes only. Export before leaving. Browser storage is unavailable.')
+    const persisted=await save(state,importing || requirePersistent,recoveryData)
+    if(!persisted) warn('Temporary changes only. Export before leaving. Browser storage is unavailable.')
+    else if($('warning').textContent.startsWith('Could not save changes.')) warn('')
   }
   catch(error) {
-    const message='Could not save changes. '+error.message
+    if(error instanceof RecoveryFailure) throw error
+    if(error instanceof StorageConflict) showConflict()
+    attempted=state
+    updateRecoveryActions()
+    const advice=error.name==='QuotaExceededError'?'Export your work and free storage space before retrying.':
+      error.name==='SecurityError'?'Check browser storage permissions, then retry.':'Keep this page open to retry or export.'
+    const message='Could not save changes. '+error.message+' '+advice
     if(dialog.open) $('error').textContent=message
-    else {warn(message);render()}
+    else warn(message)
     return
+  } finally {
+    saving=false
+    document.documentElement.removeAttribute('aria-busy')
   }
+  attempted=null
+  updateRecoveryActions()
   undoAssignment=undefined
   data=state
   projects=data.projects
@@ -220,7 +312,7 @@ function commit(next,importing=false,requirePersistent=false,keepWorkspace=false
   render()
   return true
 }
-function update(p,fields,note,links) {
+async function update(p,fields,note,links) {
   if(p && !projects.includes(p)) {
     $('error').textContent='This project changed. Reopen it to continue.'
     return
@@ -239,7 +331,7 @@ function update(p,fields,note,links) {
   const previous=projects
   const removed=p && [...(links||[])].some(([id,ids])=>projects.some(project=>
     !ids.includes(project.id) && project.tasks.some(task=>task.id===id)))
-  if(commit(next,false,needsStorage,dialog.open && !!fields.tasks)) {
+  if(await commit(next,false,needsStorage,dialog.open && !!fields.tasks)) {
     if(removed) undoAssignment={projectId:p.id,previous}
     if(fields.completedOnly!==undefined) {
       taskFeedback(fields.completedOnly?'Project moved to Completed.':'Project is back on the dashboard.')
@@ -253,10 +345,10 @@ function taskFeedback(message) {
   feedback.textContent=message
   feedback.hidden=false
 }
-function detach(p,task,back) {
+async function detach(p,task,back) {
   const previous=projects
   const next=removeAssignment(projects,p,task)
-  if(!commit(next,false,true,true)) return
+  if(!await commit(next,false,true,true)) return
   undoAssignment={projectId:p.id,previous}
   back(projects.find(item=>item.id===p.id))
   dialog.querySelector('.undoAssignment')?.focus()
@@ -384,7 +476,7 @@ function edit(p, draft, afterSave, create, initialTemplate) {
       pick(initialTemplate)
     }
   }
-  form.onsubmit=e=>{
+  form.onsubmit=async e=>{
     e.preventDefault()
     if(!dialog.open || !form.isConnected) return
     try {rescheduleTemplate?.()}
@@ -416,10 +508,10 @@ function edit(p, draft, afterSave, create, initialTemplate) {
     if(create || ideaId || chosenTemplate) {
       const project=change(null,fields,note)
       Object.assign(project,copyChildren(fields,project.id))
-      if(ideaId) collection.createFromIdea(project,ideaId)
-      else if(create) create(project)
-      else if(commit([project,...projects],false,true)) taskFeedback('Project created from template.')
-    } else update(p,fields,note)
+      if(ideaId) await collection.createFromIdea(project,ideaId)
+      else if(create) await create(project)
+      else if(await commit([project,...projects],false,true)) taskFeedback('Project created from template.')
+    } else await update(p,fields,note)
     if(!dialog.open) afterSave?.()
   }
   modal(p?'Edit project':'New project',form)
@@ -576,40 +668,56 @@ $('filters').onclick=()=>{
 }
 $('search').oninput=panel.onchange=render
 $('sort').onchange=()=>{recent=false;render()}
+function downloadBackup(state,format,close=false) {
+  try {
+    download(state,format)
+    if(close) dialog.close()
+  } catch(error) {
+    $('error').textContent='Download failed. Keep this page open and retry. '+error.message
+  }
+}
 $('export').onclick=()=>{
   modal('Export tracker data',el('p','JSON includes archived projects, tasks, milestones, ideas, templates and recurrence. CSV contains project rows only.'),
-    ...['json','csv'].map(format=>button('Download '+format.toUpperCase(),()=>{download(data,format);dialog.close()})))
+    ...['json','csv'].map(format=>button('Download '+format.toUpperCase(),()=>downloadBackup(data,format,true))))
   try {
     const copy=recovery()
-    if(copy) $('body').append(button('Download recovery JSON',()=>download(copy,'json')))
+    if(copy) $('body').append(button('Download recovery JSON',()=>downloadBackup(copy,'json')))
   } catch { $('error').textContent='The previous recovery copy is unavailable.' }
 }
 function previewImport(incoming) {
-  const {merged,conflicts,identical,added}=mergePreview(data,incoming)
+  const {merged,conflicts,identicalItems,addedItems}=mergePreview(data,incoming)
   const original=data
-  function apply(next) {
+  function apply(next,copy) {
     if(original!==data) {
       $('error').textContent='Data changed. Open the backup again.'
       return
     }
-    commit(next,true)
+    return commit(next,true,true,false,copy)
   }
-  function replace() {
-    try {protect(data)}
+  async function replace() {
+    try {await apply(incoming,data)}
     catch(error) {
       modal('Recovery copy unavailable',el('p',error.message+' Download your data first. Replacing removes all current tracker records.'),
-        button('Cancel',()=>dialog.close()),button('Download current JSON',()=>download(data,'json')),
-        button('Replace without recovery',()=>apply(incoming),'danger'))
+        button('Cancel',()=>dialog.close()),button('Download current JSON',()=>downloadBackup(data,'json')),
+        button('Retry with recovery copy',replace),button('Replace without recovery',()=>apply(incoming),'danger'))
       return
     }
-    apply(incoming)
   }
-  const list=el('details')
-  list.append(el('summary',conflicts.length+' conflicts'),...conflicts.map(c=>el('p',c)))
-  modal('Review backup',el('strong','Incoming'),el('p',counts(incoming)),el('strong','Current'),el('p',counts(data)),
-    list,el('p','Merge adds '+added+' projects, ideas or templates and skips '+identical+' identical records. Local records win conflicts, including their tasks and milestones.'),
-    el('p','Replace all removes all current records. The tracker will try to save a recovery copy first.'),
-    button('Cancel',()=>dialog.close()),button('Merge',()=>apply(merged),'primary'),button('Replace all',replace,'danger'))
+  function details(label,items) {
+    const list=el('details')
+    list.append(el('summary',items.length+' '+label),...items.map(item=>el('p',item)))
+    return list
+  }
+  function review() {
+    modal('Review backup',el('strong','Incoming'),el('p',counts(incoming)),el('strong','Current'),el('p',counts(data)),
+      details('to add',addedItems),details('identical',identicalItems),details('conflicts',conflicts),
+      el('p','Merge keeps local records. Conflicts skip the incoming project and any projects linked by shared tasks or recurrence.'),
+      button('Cancel',()=>dialog.close()),button('Merge',()=>apply(merged),'primary'),
+      button('Replace all',()=>modal('Replace all tracker data?',
+        el('p','This replaces all current records with the incoming backup. A verified recovery copy will be saved first.'),
+        button('Cancel',review),button('Confirm replacement',replace,'danger')),'danger'))
+  }
+  review()
 }
 $('import').onclick=()=>$('file').click()
 $('file').onchange=async e=>{

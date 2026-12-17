@@ -11,7 +11,7 @@ from server.validation import MODEL, payload, require
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"index.html": "text/html", "css/styles.css": "text/css"}
-STATIC.update({"js/"+name+".js":"text/javascript" for name in ("app","projects","ui","backup","storage","ai","help","calendar","tasks","dates","upcoming","library","recurrence","timeline","goals","checklist","guides","goal-ai","task-import","task-parser","task-preview","task-csv","task-progress")})
+STATIC.update({"js/"+name+".js":"text/javascript" for name in ("app","projects","ui","backup","storage","ai","help","calendar","tasks","dates","upcoming","library","recurrence","timeline","goals","checklist","guides","goal-ai","task-import","task-parser","task-preview","task-csv","task-progress","shared-tasks","project-picker","task-views")})
 dispatch = threading.Lock()
 failed = False
 

@@ -80,8 +80,8 @@ globalThis.localStorage={getItem:()=>'{broken'}
 let warned=false
 const temporary=read(()=>warned=true)
 assert(warned)
-assert.equal(save(temporary),false)
-assert.throws(()=>save(temporary,true),/Persistent storage/)
+assert.equal(await save(temporary),false)
+await assert.rejects(()=>save(temporary,true),/Persistent storage/)
 delete globalThis.localStorage
 console.log('Storage checks passed')
 import {completion,goalChange,checklist} from '../js/goals.js'

@@ -6,10 +6,10 @@ export function guideView({p,g,items,children,modal,readOnly,update,back,goalCha
   const steps=[...g.guide].sort((a,b)=>a.position-b.position)
   const tasks=new Map(items.map(t=>[t.id,t]))
   const next=steps.find(s=>s.taskId && !tasks.get(s.taskId)?.archived && !tasks.get(s.taskId)?.completedAt)
-  function save(rows,focus) {
+  async function save(rows,focus) {
     const guide=rows.map((s,position)=>({...s,position}))
     const {goals}=goalChange(p,g,{guide})
-    const updated=update(p,{goals})
+    const updated=await update(p,{goals})
     if(updated) {
       back(updated)
       if(focus!=null) document.querySelectorAll('.guide h3')[focus]?.focus()

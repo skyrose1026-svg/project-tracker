@@ -138,7 +138,7 @@ export function taskTable(items,{state,readOnly,tags,edit,actions,save,redraw,fo
       const local=el('small',draft.error||'')
       local.setAttribute('role','alert')
       form.append(title,submit,button('Cancel',cancel),local)
-      form.onsubmit=event=>{
+      form.onsubmit=async event=>{
         event.preventDefault()
         if(!form.isConnected || submit.disabled) return
         let fields
@@ -150,7 +150,7 @@ export function taskTable(items,{state,readOnly,tags,edit,actions,save,redraw,fo
         }
         if(!Object.keys(fields).length) return cancel()
         submit.disabled=true
-        if(!save(task,fields,'edit',()=>state.table.delete(task.id))) {
+        if(!await save(task,fields,'edit',()=>state.table.delete(task.id))) {
           draft.error=local.textContent='Save failed. Your edit is still here.'
           submit.disabled=false
         }
@@ -208,13 +208,13 @@ export function taskBoard(items,{state,readOnly,tags,edit,actions,save,focus}) {
       column.ondragleave=event=>{
         if(!column.contains(event.relatedTarget)) column.classList.remove('dropTarget')
       }
-      column.ondrop=event=>{
+      column.ondrop=async event=>{
         if(!dragging) return
         event.preventDefault()
         column.classList.remove('dropTarget')
         const task=dragging
         dragging=null
-        if(!move(task,status)) {
+        if(!await move(task,status)) {
           const select=focus(task.id,'status')
           if(select) {
             select.value=status
@@ -263,11 +263,11 @@ export function taskBoard(items,{state,readOnly,tags,edit,actions,save,focus}) {
           select.focus()
         })
         function showRetry() {retry.hidden=reset.hidden=!state.board.has(task.id)}
-        function apply() {
+        async function apply() {
           if(!select.isConnected) return
           note.textContent=''
           if(select.value===task.status) state.board.delete(task.id)
-          else move(task,select.value)
+          else await move(task,select.value)
           showRetry()
         }
         select.onchange=apply

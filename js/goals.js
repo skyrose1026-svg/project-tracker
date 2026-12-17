@@ -15,9 +15,9 @@ export function checklist(p,g) {
 
 export {completion} from './task-progress.js'
 export function goalActions(modal,update,details,children) {
-  function save(p,g,fields,back=false) {
+  async function save(p,g,fields,back=false) {
     const {goal,goals}=goalChange(p,g,fields)
-    const next=update(p,{goals})
+    const next=await update(p,{goals})
     if(next) back?details(next):open(next,goal)
   }
   function editor(p,g,objective='') {
@@ -42,10 +42,10 @@ export function goalActions(modal,update,details,children) {
     }
     modal(g?'Edit goal':'Add goal',form)
   }
-  function duplicate(p,g) {
+  async function duplicate(p,g) {
     const copied=copyChildren({goals:[g],tasks:checklist(p,g)},p.id)
     const goal={...copied.goals[0],title:g.title+' (copy)',archived:false}
-    const next=update(p,{goals:[...p.goals,goal],tasks:[...p.tasks,...copied.tasks]})
+    const next=await update(p,{goals:[...p.goals,goal],tasks:[...p.tasks,...copied.tasks]})
     if(next) open(next,goal)
   }
   function panel(p) {

@@ -63,6 +63,7 @@ export function card(p,open,update,remove) {
   const meta=el('div','','meta')
   meta.append(el('span',p.section,p.section),el('span',p.priority+' priority'))
   const title=button(p.name,()=>open(p),'name')
+  title.dataset.projectId=p.id
   const info=el('div')
   info.append(title,el('small','Updated '+stamp(p.updated)))
   if(p.tasks.some(t=>!t.archived)) info.append(progress(p))
@@ -75,7 +76,7 @@ export function card(p,open,update,remove) {
     options(select,choices.status)
     select.value=p.status
     select.setAttribute('aria-label','Status for '+p.name)
-    select.onchange=()=>update(p,{status:select.value})
+    select.onchange=async()=>{if(!await update(p,{status:select.value})) select.value=p.status}
     actions.append(select)
   }
   const deadline=due(p)

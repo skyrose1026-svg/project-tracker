@@ -105,7 +105,7 @@ globalThis.localStorage={getItem:key=>memory.get(key)??null,setItem:(key,value)=
 const migrated=read(message=>assert.fail(message))
 assert.equal(migrated.version,5)
 assert.equal(memory.get(key),original)
-assert(save(migrated))
+assert(await save(migrated))
 assert.equal(memory.get(key+'.v3-original'),original)
 assert.deepEqual(parse(memory.get(key)),migrated)
 delete globalThis.localStorage

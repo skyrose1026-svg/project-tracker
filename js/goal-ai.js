@@ -28,7 +28,7 @@ export function suggestPlan({p,g,back,modal,goalChange,update}) {
     })
     form.append(el('button','Add selected items','primary'),button('Discard entire plan',()=>back(p)))
     stage.append(form)
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
       e.preventDefault()
       let draft=p
       const guide=[...g.guide]
@@ -46,7 +46,7 @@ export function suggestPlan({p,g,back,modal,goalChange,update}) {
           duration:'',resources:[],taskId:draft.tasks.at(-1).id})
       }
       if(draft===p) return $('error').textContent='Choose at least one action.'
-      const next=update(p,{tasks:draft.tasks,goals:goalChange(p,g,{guide}).goals})
+      const next=await update(p,{tasks:draft.tasks,goals:goalChange(p,g,{guide}).goals})
       if(next) back(next)
     }
   }

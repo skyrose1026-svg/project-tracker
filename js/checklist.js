@@ -97,7 +97,7 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
     form.append(el('button',g?'Add item':'Add','primary'))
     form.onsubmit=e=>{
       e.preventDefault()
-      // A successful synchronous save replaces this form. Ignore queued repeats.
+      // A successful save replaces this form. Ignore queued repeats.
       if(!form.isConnected) return
       const value=title.value.trim()
       if(!value) return title.focus()
@@ -166,12 +166,12 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
     const scroll=root.closest('dialog').scrollTop
     children.editor(p,'tasks',task,next=>restoreFocus(next,task.id,scroll,false,target))
   }
-  function saveFields(task,fields,target,onSuccess) {
+  async function saveFields(task,fields,target,onSuccess) {
     const dialog=root.closest('dialog')
     const scroll=dialog.scrollTop
     const error=dialog.querySelector('#error')
     error.textContent=''
-    const next=children.save(p,'tasks',task,fields,false)
+    const next=await children.save(p,'tasks',task,fields,false)
     if(!next) {
       notice.textContent=error.textContent || 'Save failed. Retry your edit.'
       return false
@@ -183,8 +183,8 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
     // A title-only edit is reversible without touching completion or recurrence.
     if(Object.keys(fields).length===1 && fields.title!==undefined) {
       const saved=next.tasks.find(item=>item.id===task.id)
-      savedNotice.append(button('Undo',()=>{
-        const restored=children.save(next,'tasks',saved,{title:task.title},false)
+      savedNotice.append(button('Undo',async()=>{
+        const restored=await children.save(next,'tasks',saved,{title:task.title},false)
         if(!restored) {
           savedNotice.firstChild.textContent=error.textContent || 'Could not undo the edit.'
           return
@@ -210,9 +210,9 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
       menu.insertBefore(button('Remove from project',()=>children.detach(p,current(),backToTask())),menu.lastChild)
     return menu
   }
-  function archive(task,archived) {
+  async function archive(task,archived) {
     const tasks=p.tasks.map(t=>t===task?{...t,archived}:t)
-    const next=update(p,syncTasks(p,tasks))
+    const next=await update(p,syncTasks(p,tasks))
     if(next) restoreFocus(next,task.id)
   }
   const archived=items.filter(t=>t.archived)
@@ -272,7 +272,7 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
           byId.set(t.id,t)
           check.checked=!!t.completedAt
           row.classList.toggle('done',check.checked)
-          state.textContent=t.status
+          statusText.textContent=t.status
           restoreFocus(next,t.id,scroll,true)
         })
       }
@@ -280,9 +280,9 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
       const info=el('div','','taskInfo')
       const parent=byId.get(t.parentTaskId)
       if(parent) info.append(el('small','Subtask of '+parent.title))
-      const state=el('span',t.status)
+      const statusText=el('span',t.status)
       const metadata=el('small',[t.priority,t.target].filter(Boolean).join(' · ')+' · ')
-      metadata.append(state)
+      metadata.append(statusText)
       const goalTitle=p.goals.find(goal=>goal.id===t.goalId)?.title
       if(!g && goalTitle) metadata.append(' · '+goalTitle)
       if(t.recurrence && !t.recurrence.stopped) metadata.append(' · '+t.recurrence.frequency)
@@ -297,7 +297,7 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
       row.append(check,info)
       if(!readOnly) {
         const menu=taskActions(t,'checkbox')
-        menu.insertBefore(orderButtons(visible,i,(index,delta)=>{
+        menu.insertBefore(orderButtons(visible,i,async(index,delta)=>{
           const other=visible[index+delta]
           const tasks=[...p.tasks]
           const a=tasks.indexOf(t),b=tasks.indexOf(other)
@@ -309,7 +309,7 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
             tasks[a]={...other,updated}
             tasks[b]={...t,updated}
           }
-          const next=update(p,syncTasks(p,tasks))
+          const next=await update(p,syncTasks(p,tasks))
           if(next) restoreFocus(next,t.id)
         }),menu.children[1])
         row.append(button('Edit',edit,'editTask'),menu)
