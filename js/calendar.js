@@ -1,6 +1,6 @@
 import {$,button,el} from './ui.js'
 
-import {today,key,shift,eventsFor} from './dates.js'
+import {today,key,shift,eventsForProjects} from './dates.js'
 const mondayOffset=date=>(date.getUTCDay()+6)%7
 const format=options=>new Intl.DateTimeFormat('en',{timeZone:'UTC',...options})
 const full=format({dateStyle:'full'})
@@ -23,7 +23,7 @@ function range() {
 
 export function renderCalendar(projects,open,filters) {
   const events=new Map()
-  for(const event of projects.flatMap(eventsFor)) {
+  for(const event of eventsForProjects(projects)) {
     const {date,status,priority}=event
     if(filters.status && filters.status!==status) continue
     if(filters.priority && filters.priority!==priority) continue

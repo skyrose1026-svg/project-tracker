@@ -17,11 +17,18 @@ export function change(p, fields={}, note='') {
   if (fields.status && fields.status !== p?.status)
     history.push({type:'status',value:fields.status,at:updated})
   if (note.trim()) history.push({type:'note',value:note.trim(),at:updated})
-  return {...(p || {goals:[],tasks:[],milestones:[],id:crypto.randomUUID(),created:updated,archived:false}),...fields,history,updated}
+  const project={...(p || {goals:[],tasks:[],milestones:[],id:crypto.randomUUID(),created:updated,archived:false}),...fields,history,updated}
+  if(project.status!=='Completed') delete project.completedOnly
+  return project
 }
-export function duplicate(source) {
+export const projectNameKey=name=>name.trim().replace(/\s+/g,' ').toLowerCase()
+
+export function duplicate(source,projects=[]) {
   const {name,section,priority,start,target,tags,description,goal}=source
-  const copy=change(null,{name:name+' (copy)',section,priority,start,target,tags,description,goal,status:'Not started'})
+  const used=new Set(projects.map(p=>projectNameKey(p.name)))
+  let copyName=name+' (copy)'
+  for(let n=2;used.has(projectNameKey(copyName));n++) copyName=name+' (copy '+n+')'
+  const copy=change(null,{name:copyName,section,priority,start,target,tags,description,goal,status:'Not started'})
   if(source.successCriteria) copy.successCriteria=source.successCriteria
   return {...copy,...copyChildren(source,copy.id)}
 }
@@ -50,6 +57,9 @@ export function copyChildren(source,projectId) {
 }
 export function metricMatch(p,label) {
   return !label || label==='Total active' || p.status===label || due(p)===label
+}
+export function dashboardMatch(p,label) {
+  return (label==='Completed' || p.archived || !p.completedOnly) && metricMatch(p,label)
 }
 export function matches(p, query, f) {
   return (!f.status || p.status===f.status) && (!f.priority || p.priority===f.priority)

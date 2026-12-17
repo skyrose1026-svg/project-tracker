@@ -1,3 +1,4 @@
+import {projectPicker} from './project-picker.js'
 import {syncTasks,taskList} from './checklist.js'
 import {frequencies,applyRule} from './recurrence.js'
 import {el,button,field,progress,$} from './ui.js'
@@ -16,6 +17,8 @@ export function itemChange(p,kind,original,values) {
   item.updated=now()
   item.parentTaskId=item.parentTaskId||null
   item.goalId=item.goalId||null
+  if(item.goalId && item.goalId!==original?.goalId && p.goals.some(g=>g.id===item.goalId))
+    item.projectId=p.id
   item.notes??=''
   const last=rows.reduce((n,t)=>t.goalId===item.goalId?Math.max(n,t.position??0):n,-1)
   if(original?.goalId!==item.goalId || item.position==null) item.position=last+1
@@ -24,22 +27,50 @@ export function itemChange(p,kind,original,values) {
   return syncTasks(p,result)
 }
 
-export function childActions(modal,update,details) {
+export function childActions(modal,update,details,projects,detach,feedback) {
+  let indexedProjects, assignmentIndex
+  const assigned=task=>{
+    const current=projects()
+    if(current!==indexedProjects) {
+      assignmentIndex=new Map()
+      for(const project of current) for(const {id} of project.tasks) {
+        if(!assignmentIndex.has(id)) assignmentIndex.set(id,[])
+        assignmentIndex.get(id).push(project)
+      }
+      indexedProjects=current
+    }
+    return assignmentIndex.get(task.id)||[]
+  }
   function save(p,kind,x,fields,back=true) {
+    const {assignments,...values}=fields||{}
     let changes
-    try {changes=itemChange(p,kind,x,fields)}
+    try {changes=itemChange(p,kind,x,fields?values:null)}
     catch(error) {
       if($('body').closest('dialog').open) $('error').textContent=error.message
       else modal('Cannot complete task',el('p',error.message))
       return
     }
-    const updated=update(p,changes)
+    const links=new Map()
+    if(kind==='tasks' && fields) {
+      const existing=new Set(p.tasks.map(t=>t.id))
+      const added=changes.tasks.filter(t=>!existing.has(t.id))
+      if(assignments && x) links.set(x.id,assignments)
+      for(const task of added) links.set(task.id,assignments || (x?assigned(x).map(p=>p.id):[p.id]))
+    }
+    const updated=update(p,changes,undefined,links)
     if(updated && back) (typeof back==='function'?back:details)(updated)
+    return updated
   }
   function toggle(p,kind,x,back=true) {
     save(p,kind,x,kind==='tasks'?{status:x.completedAt?'In progress':'Completed'}:{completedAt:!x.completedAt},back)
   }
   function editor(p,kind,x,back=details) {
+    if(p.archived) {
+      const active=kind==='tasks' && assigned(x).find(project=>!project.archived)
+      if(active) return editor(active,kind,x,back)
+      return modal(x.title,el('p',x.description),el('small',[x.target,x.status,x.priority].filter(Boolean).join(' · ')),
+        button('Back',()=>back(p)))
+    }
     const task=kind==='tasks', label=task?'task':'milestone'
     const form=el('form')
     form.append(el('small',p.name))
@@ -51,22 +82,27 @@ export function childActions(modal,update,details) {
       field(form,'Priority','priority',x?.priority||'Medium',choices.priority)
     } else field(form,'State','state',x?.completedAt?'Completed':'Open',['Open','Completed'])
     field(form,task?'Due date':'Target date','target',x?.target,'date').max='9999-12-31'
+    const picker=task?projectPicker(projects(),x?assigned(x).map(p=>p.id):[p.id]):null
     if(task) {
+      form.append(picker.root)
       field(form,'Task notes','notes',x?.notes,'textarea')
-      const goal=field(form,'Goal','goalId','',[])
-      goal.add(new Option('General project task',''))
-      for(const g of p.goals) if(!g.archived || g.id===x?.goalId) goal.add(new Option(g.title,g.id))
-      goal.value=x?.goalId||''
+      if(!x || p.id===x.projectId) {
+        const goal=field(form,'Goal','goalId','',[])
+        goal.add(new Option('General project task',''))
+        for(const g of p.goals) if(!g.archived || g.id===x?.goalId) goal.add(new Option(g.title,g.id))
+        goal.value=x?.goalId||''
+      }
       const rule=x?.recurrence
       const active=rule && !rule.stopped
       const values=active && rule.generated?['None',rule.frequency]:frequencies
       field(form,'Repeat','frequency',active?rule.frequency:'None',values)
-      form.append(el('small',active?'Choose None to stop future repeats. Existing occurrences stay in this project.':'Repeats follow the due date. Completion creates the next task.'))
+      form.append(el('small',active?'Choose None to stop future repeats. Existing occurrences are kept.':'Repeats follow the due date. Completion creates the next task.'))
     }
     const actions=el('div','','actions')
     actions.append(el('button','Save '+label,'primary'),button('Back',()=>back(p)))
-    if(x) actions.append(button('Delete',()=>modal('Delete '+label+'?',el('p','Permanently delete “'+x.title+'”?'),
-      button('Cancel',()=>editor(p,kind,x,back)),button('Delete permanently',()=>save(p,kind,x,null,back),'danger')),'danger'))
+    if(x) actions.append(button(task?'Delete task':'Delete',()=>task?removeTask(p,x,()=>modal('Edit '+label,form),back):
+      modal('Delete milestone?',el('p','Permanently delete “'+x.title+'”?'),
+        button('Cancel',()=>editor(p,kind,x,back)),button('Delete permanently',()=>save(p,kind,x,null,back),'danger')),'danger'))
     form.append(actions)
     form.onsubmit=e=>{
       e.preventDefault()
@@ -74,14 +110,19 @@ export function childActions(modal,update,details) {
       const {state,...values}=Object.fromEntries(new FormData(form))
       values.title=values.title.trim()
       if(!values.title) return $('error').textContent='Enter a title.'
-      if(!task) values.completedAt=state==='Completed'
-      save(p,kind,x,values,back)
+      if(task) {
+        values.assignments=picker.selected()
+        if(!values.assignments.length) return $('error').textContent='Choose at least one project.'
+      } else values.completedAt=state==='Completed'
+      if(save(p,kind,x,values,back) && task) feedback('Task saved.')
     }
     modal((x?'Edit ':'Add ')+label,form)
   }
-  function removeTask(p,t,back) {
-    modal('Delete task?',el('p','Permanently delete “'+t.title+'”? Subtasks and guide text will be kept.'),
-      button('Cancel',()=>back(p)),button('Delete permanently',()=>save(p,'tasks',t,null,back),'danger'))
+  function removeTask(p,t,cancel,back=cancel) {
+    const shared=assigned(t).length>1
+    modal('Delete task?',el('p','Permanently delete “'+t.title+'”'+(shared?' from every assigned project?':'?')+
+      ' Subtasks and guide text will be kept.'),
+      button('Cancel',()=>cancel(p)),button('Delete permanently',()=>save(p,'tasks',t,null,back),'danger'))
   }
   function removeTasks(p,g,visible,back) {
     // These checkboxes select IDs only. Completion never changes during review.
@@ -138,7 +179,7 @@ export function childActions(modal,update,details) {
         if(next) back(next)
       },'danger')
       modal('Remove '+selected.size+(selected.size===1?' task?':' tasks?'),
-        el('p','These tasks will be deleted from the project and any linked goals. Guide text and unselected subtasks will be kept. This cannot be undone.'),
+        el('p','These tasks will be deleted from every assigned project and any linked goals. Guide text and unselected subtasks will be kept. This cannot be undone.'),
         names,button('Back',show),button('Cancel',()=>back(p)),confirm)
     }
     refresh()
@@ -154,7 +195,7 @@ export function childActions(modal,update,details) {
       if(!p.archived) heading.append(button(kind==='tasks'?'Add task':'Add milestone',()=>editor(p,kind)))
       box.append(heading)
       if(kind==='tasks') {
-        box.append(retainedList||taskList({p,items:p.tasks,readOnly:p.archived,update,back:details,children:{toggle,editor,removeTask,removeTasks,save}}))
+        box.append(retainedList||taskList({p,items:p.tasks,readOnly:p.archived,update,back:details,children:{toggle,editor,removeTask,removeTasks,save,tags,assigned,detach}}))
         continue
       }
       for(const x of p[kind]) {
@@ -169,7 +210,19 @@ export function childActions(modal,update,details) {
     }
     return box
   }
-  return {panel,editor,toggle,save,removeTask,removeTasks}
+  function tags(task) {
+    const members=assigned(task)
+    const tags=el('div','','projectTags')
+    const tag=p=>button(p.name,()=>details(projects().find(project=>project.id===p.id)),'projectTag')
+    tags.append(...members.slice(0,2).map(tag))
+    if(members.length>2) {
+      const more=el('details','','projectTagMore')
+      more.append(el('summary','+'+(members.length-2)+' more'),...members.slice(2).map(tag))
+      tags.append(more)
+    }
+    return tags
+  }
+  return {panel,editor,toggle,save,removeTask,removeTasks,tags,assigned,detach}
 }
 
 // Draft records stay out of persistent data until the project form is submitted.

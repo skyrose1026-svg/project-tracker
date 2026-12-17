@@ -1,14 +1,15 @@
+import {storageVersion} from './shared-tasks.js'
 import {parse,serialize} from './backup.js'
 const key='project-tracker.v1'
 let snapshot, blocked=false
 export function read(warn) {
   try {
     snapshot=localStorage.getItem(key)
-    return snapshot===null?{version:4,projects:[],ideas:[],templates:[]}:parse(snapshot)
+    return snapshot===null?{version:storageVersion,projects:[],ideas:[],templates:[]}:parse(snapshot)
   } catch(error) {
     blocked=true
     warn('Saved data unavailable. Changes are temporary. Export before leaving. '+error.message)
-    return {version:4,projects:[],ideas:[],templates:[]}
+    return {version:storageVersion,projects:[],ideas:[],templates:[]}
   }
 }
 export function save(data,requirePersistent=false) {
@@ -19,7 +20,7 @@ export function save(data,requirePersistent=false) {
   if(blocked) return false
   if(localStorage.getItem(key)!==snapshot) throw Error('Storage changed in another tab. Export your work and reload.')
   const previous=snapshot && JSON.parse(snapshot).version
-  if(previous && previous<4) {
+  if(previous && previous<storageVersion) {
     const backup=key+(previous===1?'.original':'.v'+previous+'-original')
     if(!localStorage.getItem(backup)) localStorage.setItem(backup,snapshot)
   }

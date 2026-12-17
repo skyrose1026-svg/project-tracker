@@ -14,16 +14,18 @@ Open [localhost:8000](http://localhost:8000) in a modern browser. Use the same a
 
 ## Using the tracker
 
-- **Quick Add** creates a task in a project from the current section. Check the destination before pressing Enter. You can also start a project or capture an idea.
+- **Quick Add** starts with a project from the current section. Use **Add project** to assign the task to more projects. You can also start a project or capture an idea.
 - **Today & Upcoming** summarizes overdue work, today’s deadlines and the next six days for the selected section. Choose a populated group to open its first item or **View all** for the complete list.
 - The dashboard remembers card or compact view separately from tracker data in this browser. **Clear filters** resets the search, filters, totals selection and latest-five limit within your current section. When more than five projects match, shortcuts to the five most recently updated appear below the list.
 
-- Select **New project** and enter a name. The section defaults to the selected section or Work in All. Change it if needed. Expand **More details** for description, status, priority, dates, goal, success criteria, tags and notes. Collapsing the section keeps your entries.
+- Select **New project** and enter a name, or choose a **Captured idea** to fill in the name and description. Saving converts the idea to a project and removes it from the Ideas list. The section defaults to the selected section or Work in All. Change it if needed. The start date defaults to today for a new project. To change dates on an existing project, open it and choose **Edit dates**. Expand **More details** for description, status, priority, goal, success criteria, tags and notes. Collapsing the section keeps your entries.
 - Select a project name to view its dated activity, edit it, add notes, duplicate it or archive it. Copies start with a new history and Not started status.
 - Change status directly on a card or list row. Reopen returns a completed project to In progress.
-- Search names, descriptions, notes and tags. Filter by status, priority, tag and inclusive target dates. Sort by last update, target date, priority or name. Recently updated shows the five most recent matches.
+- Search project names, descriptions, notes and tags. Matching tasks appear once below the filters, even when assigned to several projects. Filter by status, priority, tag and inclusive target dates. Sort by last update, target date, priority or name. Recently updated shows the five most recent matches.
 - All, Work and Personal determine dashboard counts. List filters and search leave the counts unchanged. Total active includes completed projects. Due soon includes unfinished projects due today through seven days ahead, using local calendar dates. Earlier dates are overdue.
 - Archived projects are excluded from the dashboard. Open **Archived** to restore a project with its history or permanently delete it after confirmation.
+
+Use **Move to Completed** on a completed project to hide it from the main dashboard. Open the **Completed** total to find it, then choose **Show on dashboard** or **Reopen** to bring it back. Its tasks and project history stay with the same project.
 
 Select any dashboard total to see every matching project in the current section. This clears search, filters and the latest-five restriction. Use **Total active** or **Clear filters** to return to the full list.
 
@@ -84,7 +86,17 @@ Type a title in **New task** and press Enter to add it and keep typing. Choose *
 
 Check or uncheck a row to save completion immediately. Use Edit to change its details and More for keyboard-accessible move and delete actions. The project task array sets project order, and position sets order within a goal. Hidden rows still count. Progress counts completed active tasks divided by all active tasks. Each unique task counts once, including unassigned tasks and individual recurring occurrences. Projects without tasks show **No tasks yet**. Milestones and the independently editable project status do not affect this calculation. Archiving keeps the entire project together. Duplication resets completions and creates fresh IDs.
 
-Choose **Remove tasks** to select several tasks by checkbox, or choose **Select all** for the visible checklist. Archived tasks and hidden completed tasks are excluded. Review the selection with **Remove selected**, then choose **Delete permanently**. Removing tasks from a goal also deletes them from the project.
+Use **Add task** or edit an existing task to manage its **Projects**. The current project is selected when you add a task from its checklist. Use **Add project** to search active projects and select additional assignments. A shared task has one title, description, priority, deadline, recurrence, and completion status. Project tags open the corresponding project.
+
+Use **More → Remove from project** to keep the task in its other projects. **Undo** restores the assignment. **Delete task** prompts before deleting the shared record everywhere. If you delete a project, tasks assigned elsewhere survive. A goal or parent-task link in the removed project is cleared when its task moves to a different owning project. Tasks require at least one project.
+
+Switch between **List**, **Kanban**, and **Table** in project and goal checklists. The tracker remembers the last view on this browser. Search, status, priority, and **Hide completed** apply across views in the current checklist.
+
+- **List** keeps the checklist, completion checkboxes, manual ordering, and task actions.
+- **Table** sorts by task name, status, priority, or due date. Choose **Edit inline** to update a name or status. Use **Save** or Enter to apply a name edit, and **Cancel** or Escape to discard it. Pure name changes offer **Undo** after saving. Pending edits stay available when you switch views or reopen the checklist in the same session.
+- **Kanban** groups tasks by status. Use a card’s status menu on any device, or drag its handle to a different column with a mouse. A failed save leaves the task in its previous column and offers **Retry**. Completion follows the same recurrence rules as List.
+
+Choose **Remove tasks** to select several tasks by checkbox, or choose **Select all** for the visible checklist. Archived tasks and hidden completed tasks are excluded. Review the selection with **Remove selected**, then choose **Delete permanently**. Permanent deletion removes each selected task from every assigned project and linked goal.
 
 Use **More → Archive task** to exclude a task from progress and scheduling while keeping its completion state and guide links. Open **Archived tasks** and select **Restore task** to include it again. Archiving a goal alone keeps its tasks in project progress.
 
@@ -110,9 +122,9 @@ Select **Help** beside AI assistant, type a tracker question and press Enter, or
 
 Projects stay in localStorage in this browser profile and origin. They do not sync across devices. Clearing site data or ending private browsing can erase projects. Export backups regularly.
 
-The storage key remains `project-tracker.v1`. Versions 1–3 upgrade in memory to schema 4. The first persistent write keeps a migration snapshot in the same browser using the key suffix `.original`, `.v2-original` or `.v3-original` as applicable. Earlier copies are preserved. Existing IDs, completion records and project relationships remain intact. Unknown task creation and update dates are left null. New task records include timestamps and optional parent task IDs. If the write fails the original remains unchanged. Close older tabs before editing. Older application versions cannot read version 4. Earlier builds with stricter validation may reject data containing undated milestones or guide steps with blank instructions or outcomes.
+The storage key remains `project-tracker.v1`. Versions 1–4 upgrade in memory to schema 5. Each task is stored once with its stable ID. Projects store ordered task IDs, and existing tasks retain their original assignment. The first persistent write keeps a migration snapshot in the same browser using the key suffix `.original`, `.v2-original`, `.v3-original` or `.v4-original` as applicable. Earlier copies are preserved. Existing IDs, completion records and project relationships remain intact. Unknown task creation and update dates are left null. New task records include timestamps and optional parent task IDs. If the write fails the original remains unchanged. Close older tabs before editing. Application versions supporting schema 4 or earlier cannot read schema 5. Earlier builds with stricter validation may reject data containing undated milestones or guide steps with blank instructions or outcomes.
 
-**Export** downloads version 4 JSON including projects, goals, guide steps, checklist links, notes, archives, activity, tasks, milestones, recurrence, ideas and templates. CSV includes project rows only. Formula-like fields are prefixed with an apostrophe for spreadsheet safety. Neither format includes AI credentials or quota counters.
+**Export** downloads version 5 JSON including projects, goals, guide steps, checklist links, notes, archives, activity, tasks, milestones, recurrence, ideas and templates. CSV includes project rows only. Formula-like fields are prefixed with an apostrophe for spreadsheet safety. Neither format includes AI credentials or quota counters.
 
 **Import** accepts versions 1 through 4 of tracker JSON. Review counts and conflicts first. Task and milestone counts cover projects, including archived ones. Templates are counted separately.
 
@@ -152,4 +164,6 @@ Run the isolated server checks with `python3 -m unittest discover -s tests`. The
 
 ## Checks
 
-Run `node tests/task-import.mjs` for bulk task checks and `node tests/tracker.mjs` with Node.js 24 for project, migration, date, recurrence, template, timeline and backup checks. Node is only needed for these checks. Run `python3 -m unittest discover -s tests` for server tests. Browser checks should use an isolated profile so they cannot change saved projects.
+Run `node --test tests/*.mjs` with Node.js 24 for project, shared-task, migration, date, recurrence, template, timeline, backup and bulk task checks. Node is only needed for these checks. Run `python3 -m unittest discover -s tests` for server tests. Browser checks should use an isolated profile so they cannot change saved projects.
+
+For the optional desktop and touch task-view checks, run `node tests/browser/task-views.mjs /absolute/path/to/playwright-core/index.mjs /absolute/path/to/chromium` with Playwright and Chromium installed separately. The browser test serves files through an isolated test context and uses fixture data.

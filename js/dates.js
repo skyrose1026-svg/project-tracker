@@ -27,3 +27,22 @@ export function eventsFor(project) {
   for(const item of project.milestones) if(!item.archived) add(item.target,'Milestone','milestones',item)
   return events
 }
+
+// Prefer the owning project when it is in scope, so goal context stays visible.
+export function eventsForProjects(projects) {
+  const indexes=new Map(), events=[]
+  for(const project of projects) for(const event of eventsFor(project)) {
+    if(event.kind!=='tasks') {
+      events.push(event)
+      continue
+    }
+    const id=event.item.id
+    if(!indexes.has(id)) {
+      indexes.set(id,events.length)
+      events.push(event)
+    } else if(event.item.projectId===project.id && !project.archived) {
+      events[indexes.get(id)]=event
+    }
+  }
+  return events
+}

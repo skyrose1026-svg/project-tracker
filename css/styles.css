@@ -429,3 +429,54 @@ article .name{max-width:100%;overflow-wrap:anywhere}
 .removalList label:focus-within{outline:2px solid #137ba9;outline-offset:-2px}
 .removalList input{width:20px;height:20px;margin:0;accent-color:#ad2929}
 .removalList small{display:block;font-weight:400}
+
+.projectPicker { display:grid; gap:.5rem; min-width:0 }
+.projectPicker summary,.projectTagMore summary { cursor:pointer; padding:.35rem }
+.projectChoices { display:grid; gap:.3rem; max-height:12rem; overflow:auto; margin-top:.4rem }
+.projectChoices button { text-align:left; min-height:44px }
+.projectTags { display:flex; flex-wrap:wrap; align-items:flex-start; gap:.3rem; margin-top:.25rem }
+.projectTag,.projectTagMore summary { font-size:.78rem; overflow-wrap:anywhere; min-height:28px }
+.projectTagMore .projectTag { display:block; margin-top:.25rem }
+.projectPicker .projectTag,.projectPicker summary { min-height:44px }
+.projectPicker :focus-visible,.projectTags :focus-visible { outline:2px solid currentColor; outline-offset:2px }
+@media (pointer:coarse) {
+  .projectTag,.projectTagMore summary { min-height:44px }
+}
+.taskTotal { margin:.25rem 0 }
+#taskResults { margin-block:.65rem }
+
+.taskViewSwitcher { display:flex; flex-wrap:wrap; gap:.2rem; margin-bottom:.6rem }
+.taskViewSwitcher button { flex:0 1 auto }
+.taskFilters { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; margin-top:.6rem }
+.taskFilters label { margin:0; flex:1 1 8rem; min-width:0 }
+.taskFilters label:first-child { flex-basis:12rem }
+.taskViewScroll { max-width:100%; overflow:auto; padding:3px; overscroll-behavior-x:contain }
+.taskList :focus-visible { outline:2px solid var(--green); outline-offset:2px }
+.taskTable { width:100%; min-width:39rem; border-collapse:collapse }
+.taskTable th,.taskTable td { padding:.35rem .5rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--line) }
+.taskTable th { background:var(--wash); white-space:nowrap }
+.taskTable td:first-child { min-width:10rem }
+.taskTable td:nth-child(4) { white-space:nowrap }
+.taskSort { margin:0; padding:.25rem; background:transparent; border:0 }
+.taskTable .actions { flex-wrap:nowrap }
+.taskInline { display:grid; grid-template-columns:max-content max-content; gap:.2rem }
+.taskInline input,.taskInline [role="alert"] { grid-column:1/-1 }
+.taskInline [role="alert"] { color:#a42828 }
+.taskInline [role="alert"]:empty { display:none }
+.taskBoard { display:grid; grid-template-columns:repeat(4,minmax(12rem,1fr)); gap:.55rem; align-items:start }
+.taskColumn { background:var(--wash); border:2px solid transparent; border-radius:10px; padding:.45rem; min-height:8rem }
+.taskColumn h4 { margin:.2rem .15rem .5rem }
+.taskColumn.dropTarget { border-color:var(--green); border-style:dashed }
+.taskBoardCard { background:white; border:1px solid var(--line); border-radius:8px; padding:.45rem; margin:.35rem 0; overflow-wrap:anywhere }
+.taskBoardCard > small { display:block; margin:.2rem 0 }
+.taskBoardActions { margin-top:.35rem }
+.taskBoardActions select { flex:1 1 8rem; width:auto; min-width:0 }
+.taskDrag { float:right; padding:.1rem .35rem; cursor:grab; font-size:1.25rem }
+dialog:has([data-task-view="Kanban"]),dialog:has([data-task-view="Table"]) { width:min(1230px,96vw) }
+@media (max-width:650px), (pointer:coarse) {
+ .taskList input,.taskList select { font-size:16px }
+ .taskViewSwitcher button,.taskInline button,.taskBoardActions button,.taskBoardActions select,.taskTable .actions button { min-height:44px }
+ .taskDrag { display:none }
+}
+.taskViewNotice:empty,.taskBoardCard > [role="alert"]:empty { display:none }
+.taskViewNotice { margin-block:.35rem }

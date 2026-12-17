@@ -1,5 +1,5 @@
 import {completion} from './task-progress.js'
-import {choices,due,metricMatch} from './projects.js'
+import {choices,due,dashboardMatch} from './projects.js'
 const paths={
  layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
  archive:'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
@@ -49,7 +49,7 @@ export function summary(items,active,select) {
   const metrics=[['layers','Total active'],['progress','In progress'],['calendar','Due soon'],
     ['alert','Overdue'],['check','Completed']]
   $('summary').replaceChildren(...metrics.map(([key,label])=>{
-    const count=items.filter(p=>metricMatch(p,label)).length
+    const count=items.filter(p=>dashboardMatch(p,label)).length
     const box=button('',()=>select(label)), symbol=el('span','',key)
     box.setAttribute('aria-pressed',active===label)
     symbol.append(icon(key))
@@ -68,7 +68,8 @@ export function card(p,open,update,remove) {
   if(p.tasks.some(t=>!t.archived)) info.append(progress(p))
   const actions=el('div','','actions')
   if(p.archived) actions.append(button('Restore',()=>update(p,{archived:false})),button('Delete',()=>remove(p),'danger'))
-  else if(p.status==='Completed') actions.append(button('Reopen',()=>update(p,{status:'In progress'})))
+  else if(p.status==='Completed') actions.append(button('Reopen',()=>update(p,{status:'In progress'})),
+    completedProjectAction(p,update))
   else {
     const select=el('select')
     options(select,choices.status)
@@ -85,6 +86,10 @@ export function card(p,open,update,remove) {
   article.append(actions)
   if(p.archived || p.status==='Completed') actions.prepend(el('small',p.status))
   return article
+}
+export function completedProjectAction(project,update) {
+  return button(project.completedOnly?'Show on dashboard':'Move to Completed',
+    ()=>update(project,{completedOnly:!project.completedOnly}))
 }
 export function progress(p) {
   return taskMeter(p.tasks,'taskProgress')

@@ -103,10 +103,10 @@ const original=serialize(old)
 const memory=new Map([[key,original]])
 globalThis.localStorage={getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,value)}
 const migrated=read(message=>assert.fail(message))
-assert.equal(migrated.version,4)
+assert.equal(migrated.version,5)
 assert.equal(memory.get(key),original)
 assert(save(migrated))
 assert.equal(memory.get(key+'.v3-original'),original)
-assert.deepEqual(JSON.parse(memory.get(key)),migrated)
+assert.deepEqual(parse(memory.get(key)),migrated)
 delete globalThis.localStorage
 console.log('Version 3 migration and recovery snapshot passed')

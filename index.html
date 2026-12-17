@@ -22,6 +22,7 @@
 </nav>
 <p id="startup" role="status">Tracker controls are still loading. Your projects are saved in this browser for this site. If controls do not appear, keep this page open and check browser Console for the first error. Avoid clearing site data.</p>
 <p id="warning" role="alert" hidden></p>
+<p id="taskFeedback" role="status" hidden></p>
 <div class="row dashboardHeading"><h1 id="title">Overview</h1>
 <div class="actions"><button class="primary" id="quickAdd" data-icon="plus" aria-haspopup="dialog">Quick Add</button>
 <button id="new" aria-haspopup="dialog">New project</button></div></div>
@@ -38,7 +39,7 @@
 <section id="summary" aria-label="Project totals"></section>
 <div class="row heading"><h2 id="listTitle">Projects</h2><button id="recent" data-icon="clock">Recently updated</button></div>
 <div class="toolbar">
-<label class="search" data-icon="search"><input type="search" id="search" placeholder="Search projects..." aria-label="Search projects"></label>
+<label class="search" data-icon="search"><input type="search" id="search" placeholder="Search projects and tasks" aria-label="Search projects and tasks"></label>
 <button id="filters" aria-expanded="false" aria-controls="panel" data-icon="filter">Filters</button>
 <label class="sort" data-icon="sort"><select id="sort" aria-label="Sort projects"><option>Last updated</option><option>Target date</option><option>Priority</option><option>Name</option></select></label>
 <div class="tabs" id="views" role="group" aria-label="Project view"><button data-icon="grid" aria-label="Card view"></button><button data-icon="list" aria-label="Compact list view"></button><button data-icon="calendar" id="calendarView">Calendar</button></div>
@@ -49,6 +50,7 @@
 <label>Target from<input name="from" type="date"></label><label>Target through<input name="to" type="date"></label>
 </form>
 <div id="result" role="status"></div>
+<section id="taskResults" aria-label="Matching tasks" hidden></section>
 <section id="calendar" aria-label="Project calendar" hidden>
   <div class="calendarBar">
     <h3 id="period" aria-live="polite"></h3>
@@ -79,16 +81,16 @@
 </section>
 </div></main>
 <dialog><div class="row"><h2 id="dialogTitle"></h2><button aria-label="Close" data-icon="close" id="close"></button></div>
-<div id="body"></div><p role="alert" id="error"></p></dialog>
+<div id="body"></div><p role="status" id="dialogFeedback" hidden></p><p role="alert" id="error"></p></dialog>
 <template id="editor"><form>
 <label>Project name<input required name="name" pattern=".*\S.*" autofocus></label>
 <label>Section<select name="section"></select></label>
+<div class="fields"><label>Start date<input type="date" max="9999-12-31" name="start"></label>
+<label>Target date<input type="date" max="9999-12-31" name="target"></label></div>
 <details class="projectDetails"><summary>More details</summary>
 <label>Description<textarea name="description"></textarea></label>
 <div class="fields"><label>Status<select name="status"></select></label>
 <label>Priority<select name="priority"></select></label></div>
-<div class="fields"><label>Start date<input type="date" max="9999-12-31" name="start"></label>
-<label>Target date<input type="date" max="9999-12-31" name="target"></label></div>
 <label>Project goal<textarea name="goal"></textarea></label>
 <label>Success criteria<textarea name="successCriteria"></textarea></label>
 <label>Tags (comma separated)<input name="tags"></label>

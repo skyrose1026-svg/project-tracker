@@ -1,5 +1,6 @@
+import {storageVersion,uniqueTasks} from './shared-tasks.js'
 import {frequencies} from './recurrence.js'
-import {choices} from './projects.js'
+import {choices,projectNameKey} from './projects.js'
 const fields = ['id','name','section','status','priority','description','start','target','goal','tags','archived','created','updated','history']
 const string = v=>typeof v==='string'
 const filled = v=>string(v) && v.trim()
@@ -17,16 +18,26 @@ export function resourceLink(value) {
 export function parse(raw) {
   let data
   try { data=JSON.parse(raw) } catch { throw Error('Invalid JSON. Choose a Project Tracker JSON backup.') }
-  if(![1,2,3,4].includes(data?.version) || !Array.isArray(data.projects)) throw Error('Expected a version 1, 2, 3 or 4 backup with a projects array.')
+  if(![1,2,3,4,storageVersion].includes(data?.version) || !Array.isArray(data.projects)) throw Error('Expected a version 1–5 backup with a projects array.')
   if(data.version>=2 && (!Array.isArray(data.ideas)||!Array.isArray(data.templates)))
     throw Error('This version requires idea and template lists.')
+  const shared=data.version===storageVersion
+  const records=new Map()
+  const referenced=new Set()
+  if(shared) {
+    if(!Array.isArray(data.tasks)) throw Error('Expected a shared task list.')
+    for(const task of data.tasks) {
+      if(!filled(task?.id) || records.has(task.id)) throw Error('Invalid or duplicate task ID.')
+      records.set(task.id,task)
+    }
+  }
   const ids=new Set()
   const series=new Map()
   function register(item) {
     if(!filled(item?.id) || ids.has(item.id) || !filled(item.name) || !string(item.description)) throw Error('Invalid or duplicate idea or template.')
     ids.add(item.id)
   }
-  function children(p,check) {
+  function children(p,check,live=false) {
     if(data.version<3 && p.goals===undefined) p.goals=[]
     check(Array.isArray(p.goals),'goals')
     for(const g of p.goals) {
@@ -48,6 +59,7 @@ export function parse(raw) {
     for(const kind of ['tasks','milestones']) {
       check(Array.isArray(p[kind]),kind)
       for(const [i,x] of p[kind].entries()) {
+        if(live && kind==='tasks' && x.projectId!==p.id) continue
         check(filled(x?.id) && !ids.has(x.id) && x.projectId===p.id,kind+' ID or parent')
         ids.add(x.id)
         check(filled(x.title) && string(x.description) && (x.target==='' || day(x.target)),kind+' details')
@@ -74,21 +86,23 @@ export function parse(raw) {
             && Number.isInteger(r.anchor) && r.anchor>=1 && r.anchor<=31
             && typeof r.generated==='boolean' && typeof r.stopped==='boolean','recurrence settings or due date')
           const previous=series.get(r.series)
-          check(!previous || (previous.parent===p.id && (previous.generated || r.generated)),'duplicate recurrence')
-          series.set(r.series,{parent:p.id,generated:r.generated && (previous?.generated??true)})
+          check(!previous || ((live && previous.live || previous.parent===p.id) &&
+            (previous.generated || r.generated)),'duplicate recurrence')
+          series.set(r.series,{parent:p.id,live,generated:r.generated && (previous?.generated??true)})
         }
       }
     }
     const tasks=new Map(p.tasks.map(t=>[t.id,t]))
     const verified=new Set()
     for(const task of p.tasks) {
+      if(live && task.projectId!==p.id) continue
       const path=new Set()
       let current=task
       while(current.parentTaskId && !verified.has(current.id)) {
         check(!path.has(current.id),'cyclic task relationship')
         path.add(current.id)
         current=tasks.get(current.parentTaskId)
-        check(current && current.goalId===task.goalId,'subtask parent or goal')
+        check(current && (!live || current.projectId===p.id) && current.goalId===task.goalId,'subtask parent or goal')
       }
       for(const id of path) verified.add(id)
     }
@@ -100,7 +114,13 @@ export function parse(raw) {
     }
     check(filled(p.id) && !ids.has(p.id),'unique ID')
     ids.add(p.id)
-    if(data.version>=2) check(Array.isArray(item.tasks) && Array.isArray(item.milestones),'task or milestone list')
+    if(shared) {
+      check(Array.isArray(item.taskIds) && new Set(item.taskIds).size===item.taskIds.length &&
+        item.taskIds.every(id=>records.has(id)) && Array.isArray(item.milestones),'task assignments or milestones')
+      p.tasks=item.taskIds.map(id=>records.get(id))
+      for(const task of p.tasks) if(task.projectId===p.id) referenced.add(task.id)
+      delete p.taskIds
+    } else if(data.version>=2) check(Array.isArray(item.tasks) && Array.isArray(item.milestones),'task or milestone list')
     if(p.sourceIdeaId!==undefined) {
       check(filled(p.sourceIdeaId) && !ids.has(p.sourceIdeaId),'original idea ID')
       ids.add(p.sourceIdeaId)
@@ -113,10 +133,12 @@ export function parse(raw) {
     check(!p.target || p.start<=p.target,'date range')
     check(Array.isArray(p.tags) && p.tags.every(t=>filled(t)&&!t.includes(',')),'tag list')
     check(typeof p.archived==='boolean','archive flag')
+    if(p.completedOnly!==undefined)
+      check(typeof p.completedOnly==='boolean' && (!p.completedOnly || p.status==='Completed'),'Completed visibility')
     check(timestamp(p.created) && timestamp(p.updated),'timestamp')
     check(Array.isArray(p.history) && p.history.every(h=>timestamp(h?.at) &&
       (h.type==='status'?choices.status.includes(h.value):h.type==='note' && filled(h.value))),'history')
-    children(p,check)
+    children(p,check,shared)
     return p
   })
   const {ideas=[],templates=[]}=data
@@ -129,9 +151,23 @@ export function parse(raw) {
       throw Error('Check template dates. Relative dates require a reference start.')
     children(t,(ok,key)=>{if(!ok) throw Error('Invalid template '+key)})
   }
-  return {...data,version:4,projects,ideas,templates}
+  if(shared && referenced.size!==records.size) throw Error('Every shared task must have a valid owning project assignment.')
+  const {tasks:storedTasks,...metadata}=data
+  return {...metadata,version:storageVersion,projects,ideas,templates}
 }
-export const serialize=data=>JSON.stringify(data)
+export function serialize(data) {
+  if(data.version!==storageVersion) return JSON.stringify(data)
+  const tasks=uniqueTasks(data.projects)
+  const records=new Map(tasks.map(task=>[task.id,task]))
+  for(const p of data.projects) for(const task of p.tasks) {
+    const record=records.get(task.id)
+    if(task!==record && encode(canonical(task))!==encode(canonical(record)))
+      throw Error('Conflicting records for the same shared task.')
+  }
+  const projects=data.projects.map(({tasks,...project})=>({...project,taskIds:tasks.map(t=>t.id)}))
+  return JSON.stringify({...data,projects,tasks})
+}
+const encode=JSON.stringify
 export function csvCell(value) {
   let s=Array.isArray(value)?JSON.stringify(value):String(value)
   if(/^\s*[=+@＝＋＠－-]|^[\t\r\n]/.test(s)) s="'"+s
@@ -150,7 +186,7 @@ export function download(data,format) {
 export function counts(data) {
   const children=kind=>data.projects.reduce((n,p)=>n+p[kind].length,0)
   return [data.projects.length+' projects ('+data.projects.filter(p=>p.archived).length+' archived)',
-    children('goals')+' goals',children('tasks')+' tasks',children('milestones')+' milestones',data.ideas.length+' ideas',
+    children('goals')+' goals',uniqueTasks(data.projects).length+' tasks',children('milestones')+' milestones',data.ideas.length+' ideas',
     data.templates.length+' templates'].join(' · ')
 }
 
@@ -161,13 +197,40 @@ function canonical(value) {
   return value
 }
 
-// A project or template is a single merge unit, including its history and series.
-// Skipping a conflicting tree prevents orphaned children and split recurrence chains.
+// Merge linked projects together to preserve ownership and recurrence chains.
+function projectGroups(projects) {
+  const keys=p=>p.tasks.flatMap(t=>t.recurrence?['task:'+t.id,'series:'+t.recurrence.series]:['task:'+t.id])
+  const linked=new Map()
+  for(const p of projects) for(const key of new Set(keys(p))) {
+    if(!linked.has(key)) linked.set(key,[])
+    linked.get(key).push(p)
+  }
+  const visited=new Set(), seenKeys=new Set(), groups=[]
+  for(const project of projects) {
+    if(visited.has(project)) continue
+    const group=[project]
+    visited.add(project)
+    for(const p of group) for(const key of keys(p)) {
+      if(seenKeys.has(key)) continue
+      seenKeys.add(key)
+      for(const member of linked.get(key)) if(!visited.has(member)) {
+        visited.add(member)
+        group.push(member)
+      }
+    }
+    groups.push(group)
+  }
+  return groups
+}
+
 export function mergePreview(local,incoming) {
   const merged={...incoming,...local}
   const conflicts=[],existing=new Map()
   let identical=0,added=0
   const groups=['projects','ideas','templates']
+  const known=new Map(uniqueTasks(local.projects).map(t=>[t.id,t]))
+  const projectNames=new Set(local.projects.map(p=>projectNameKey(p.name)))
+  const same=(a,b)=>encode(canonical(a))===encode(canonical(b))
   function identities(row,kind) {
     const ids=['record:'+row.id]
     if(kind!=='ideas') {
@@ -183,12 +246,38 @@ export function mergePreview(local,incoming) {
   }
   for(const kind of groups) {
     merged[kind]=[...local[kind]]
-    for(const item of incoming[kind]) {
+    for(const item of kind==='projects'?projectGroups(incoming.projects):incoming[kind]) {
+      if(kind==='projects') {
+        const pending=[]
+        const differences=[]
+        for(const row of item) {
+          const match=existing.get('record:'+row.id)
+          if(match?.kind===kind && same(match.row,row)) identical++
+          else if(identities(row,kind).some(id=>{
+            const old=existing.get(id)
+            if(!old) return false
+            const tasks=row.tasks.filter(t=>'record:'+t.id===id || 'series:'+t.recurrence?.series===id)
+            return old.kind!==kind || !tasks.length || tasks.some(t=>!same(known.get(t.id),t))
+          })) differences.push(row)
+          else pending.push(row)
+        }
+        const pendingNames=pending.map(row=>projectNameKey(row.name))
+        if(differences.length || new Set(pendingNames).size!==pendingNames.length ||
+          pendingNames.some(name=>projectNames.has(name))) {
+          for(const row of [...differences,...pending]) conflicts.push(kind+' · '+row.name+' ('+row.id+')')
+        } else {
+          // An unchanged owning project can supply the canonical object to new views.
+          merged.projects.push(...pending.map(row=>({...row,tasks:row.tasks.map(t=>known.get(t.id)||t)})))
+          pendingNames.forEach(name=>projectNames.add(name))
+          added+=pending.length
+        }
+        continue
+      }
       const match=identities(item,kind).map(id=>existing.get(id)).find(Boolean)
       if(!match) {
         merged[kind].push(item)
         added++
-      } else if(match.kind===kind && serialize(canonical(match.row))===serialize(canonical(item))) {
+      } else if(match.kind===kind && same(match.row,item)) {
         identical++
       } else conflicts.push(kind+' · '+item.name+' ('+item.id+')')
     }

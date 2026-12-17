@@ -47,15 +47,17 @@ export function library(modal,commit,edit,getData) {
     }
     modal(idea?'Edit idea':'Quick capture',form)
   }
+  function createFromIdea(project,ideaId) {
+    const data=getData()
+    if(!data.ideas.some(idea=>idea.id===ideaId)) {
+      $('error').textContent='This idea is no longer available.'
+      return
+    }
+    return commit({...data,projects:[{...project,sourceIdeaId:ideaId},...data.projects],
+      ideas:data.ideas.filter(idea=>idea.id!==ideaId)},false,true)
+  }
   function convert(idea) {
-    edit(null,{name:idea.name,description:idea.description},null,project=>{
-      const data=getData()
-      if(!data.ideas.some(x=>x.id===idea.id)) {
-        $('error').textContent='This idea is no longer available.'
-        return
-      }
-      commit({...data,projects:[{...project,sourceIdeaId:idea.id},...data.projects],ideas:data.ideas.filter(x=>x.id!==idea.id)},false,true)
-    })
+    edit(null,{name:idea.name,description:idea.description},null,project=>createFromIdea(project,idea.id))
   }
 
   function templateEditor(source,existing=false) {
@@ -148,5 +150,5 @@ export function library(modal,commit,edit,getData) {
       sheet.append(row)
     }
   }
-  return {show,capture,templateEditor}
+  return {show,capture,templateEditor,createFromIdea}
 }

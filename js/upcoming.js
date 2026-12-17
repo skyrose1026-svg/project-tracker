@@ -1,9 +1,9 @@
-import {eventsFor,offset,key,today} from './dates.js'
+import {eventsForProjects,offset,key,today} from './dates.js'
 import {button,el} from './ui.js'
 
 export function groups(projects,date=key(today())) {
   const result=['Overdue','Today','Tomorrow','Following five days'].map(title=>({title,events:[]}))
-  const events=projects.filter(p=>!p.archived).flatMap(eventsFor).sort((a,b)=>a.date.localeCompare(b.date))
+  const events=eventsForProjects(projects.filter(p=>!p.archived)).sort((a,b)=>a.date.localeCompare(b.date))
   for(const event of events) {
     if(event.kind==='start' || event.status==='Completed') continue
     const days=offset(event.date,date)
