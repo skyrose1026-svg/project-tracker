@@ -226,14 +226,18 @@ export function childActions(modal,update,details,projects,detach,feedback) {
 }
 
 // Draft records stay out of persistent data until the project form is submitted.
-export function draftChildren(form,draft) {
-  const read=[]
+export function draftChildren(container,draft,before=null) {
+  const read=[],dates=[]
+  function trackDate(input,original) {
+    dates.push({input,original,generated:original})
+  }
   for(const goal of draft.goals||[]) {
     const box=el('fieldset')
     box.append(el('legend','Goal'),el('small',goal.guide.length+' guide steps'))
     const title=field(box,'Title','',goal.title,'text',true)
-    const target=field(box,'Target date','',goal.target,'date')
-    form.insertBefore(box,form.lastElementChild)
+    const target=field(box,'Goal target date','',goal.target,'date')
+    container.insertBefore(box,before)
+    trackDate(target,goal.target)
     read.push(result=>result.goals.push({...goal,title:title.value.trim(),target:target.value}))
   }
   for(const kind of ['tasks','milestones']) {
@@ -243,19 +247,26 @@ export function draftChildren(form,draft) {
       box.append(el('legend',task?'Task':'Milestone'))
       if(item.recurrence && !item.recurrence.stopped) box.append(el('small','Repeats '+item.recurrence.frequency))
       const title=field(box,'Title','',item.title,'text',true)
-      const target=field(box,task?'Due date':'Target date','',item.target,'date')
+      const target=field(box,task?'Due date':'Milestone target date','',item.target,'date')
       box.append(button('Discard',()=>box.remove()))
-      form.insertBefore(box,form.lastElementChild)
+      container.insertBefore(box,before)
+      trackDate(target,item.target)
       read.push(result=>{
-        if(form.contains(box)) result[kind].push({...item,title:title.value.trim(),target:target.value})
+        if(container.contains(box)) result[kind].push({...item,title:title.value.trim(),target:target.value})
       })
     }
   }
-  return ()=>{
+  function readDraft() {
     const result={goals:[],tasks:[],milestones:[]}
     read.forEach(fn=>fn(result))
     return result
   }
+  readDraft.reschedule=move=>{
+    const changes=dates.filter(({input,generated})=>container.contains(input) && input.value===generated)
+      .map(entry=>({entry,target:move(entry.original)}))
+    for(const {entry,target} of changes) entry.input.value=entry.generated=target
+  }
+  return readDraft
 }
 
 // Build a complete batch without mutating the selected project. One update persists it.

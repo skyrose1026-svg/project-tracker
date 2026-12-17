@@ -112,7 +112,12 @@ Choose **Repeat** and a due date for daily, weekly or monthly tasks. Completing 
 
 **Capture** needs only a title. Open **Ideas** to edit, delete or convert an idea into a Work or Personal project. Conversion saves the new project and removes the idea in the same write.
 
-Open a project and choose **Save as template**. Choose fixed dates or specify a reference start for relative dates. Under **Templates**, edit the structure independently or choose **Use template**. Templates retain goals and guide text. Copies get fresh IDs with links remapped to the copied tasks. Relative templates ask for a start date and shift all targets by the same number of calendar days. Review the draft before saving.
+Open a project and choose **Save as template**. Review the name, description, tags, task setup, and milestones before saving. Task notes and project history are omitted. To retain guide instructions and links, select **Include guide instructions and links**. The original project stays independent.
+
+In **New project**, choose a **Project template** or leave **Blank project** selected. You can also choose **Use template** or preview tasks in **Templates**. Expand **Review tasks and deadlines** to edit or discard draft tasks before saving. Copies receive fresh IDs, remap checklist links within the new project, and start incomplete. Shared tasks become independent tasks assigned only to the new project.
+
+Fixed templates keep their dates. Relative templates shift deadlines when you change the start date, while leaving individually edited deadlines and undated tasks as entered. Template edits and deletions leave projects already created from them intact. **Undo** can restore a deleted template.
+
 
 ## Built-in help
 

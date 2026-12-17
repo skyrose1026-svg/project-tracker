@@ -149,6 +149,8 @@ export function parse(raw) {
     if(!choices.section.includes(t.section)||!choices.priority.includes(t.priority)||typeof t.relative!=='boolean'||
         !(day(t.start)||(!t.relative && t.start==='')) || !(t.target===''||(day(t.target)&&t.target>=t.start)))
       throw Error('Check template dates. Relative dates require a reference start.')
+    if(t.tags!==undefined && (!Array.isArray(t.tags) || !t.tags.every(tag=>filled(tag) && !tag.includes(','))))
+      throw Error('Invalid template tags.')
     children(t,(ok,key)=>{if(!ok) throw Error('Invalid template '+key)})
   }
   if(shared && referenced.size!==records.size) throw Error('Every shared task must have a valid owning project assignment.')

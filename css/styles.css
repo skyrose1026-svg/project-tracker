@@ -480,3 +480,13 @@ dialog:has([data-task-view="Kanban"]),dialog:has([data-task-view="Table"]) { wid
 }
 .taskViewNotice:empty,.taskBoardCard > [role="alert"]:empty { display:none }
 .taskViewNotice { margin-block:.35rem }
+
+.projectTemplateReview:empty { display:none }
+.projectTemplateReview { margin-block:.65rem }
+.projectTemplateReview details { margin-block:.4rem }
+.projectTemplateReview summary,.sheet details summary { cursor:pointer }
+.projectTemplateReview :focus-visible,.sheet details summary:focus-visible { outline:2px solid var(--green); outline-offset:2px }
+.projectTemplateReview p { margin:.3rem 0 }
+@media (pointer:coarse) {
+ .projectTemplateReview summary,.sheet details summary { min-height:44px; padding-block:.5rem }
+}

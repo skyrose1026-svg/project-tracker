@@ -1,7 +1,7 @@
 import {taskImport} from "./task-import.js"
 import {goalActions} from './goals.js'
 import {timeline} from "./timeline.js"
-import {library} from './library.js'
+import {instantiate,library,templateDate,templatePreview} from './library.js'
 import {upcoming,agenda} from './upcoming.js'
 import {eventsFor,key,today} from './dates.js'
 import {changeAssignments,removeAssignment,searchTasks,uniqueTasks} from './shared-tasks.js'
@@ -267,7 +267,7 @@ function remove(p) {
       if(projects.includes(p)) commit(changeAssignments(projects,p,null),false,true)
     },'danger'))
 }
-function edit(p, draft, afterSave, create) {
+function edit(p, draft, afterSave, create, initialTemplate) {
   const form=$('editor').content.firstElementChild.cloneNode(true)
   const inputs=form.elements
   const more=form.querySelector('details')
@@ -308,10 +308,91 @@ function edit(p, draft, afterSave, create) {
     picker.append(ideaPicker)
     form.prepend(picker)
   }
-  const readDraft=draft && !p?draftChildren(form,draft):null
+  let readDraft=draft && !p?draftChildren(form,draft,form.lastElementChild):null
+  let chosenTemplate,rescheduleTemplate
+  if(!p && !draft && !create && data.templates.length) {
+    const templates=new Map(data.templates.map(template=>[template.id,template]))
+    const picker=el('label','Project template')
+    const select=el('select')
+    select.setAttribute('aria-label','Project template')
+    select.add(new Option('Blank project',''))
+    for(const template of templates.values()) select.add(new Option(template.name,template.id))
+    const review=el('div','','projectTemplateReview')
+    picker.append(select)
+    form.insertBefore(picker,form.querySelector('[name=name]').closest('label'))
+    form.insertBefore(review,form.lastElementChild)
+    const previous=new Map()
+    function apply(field,value) {
+      if(inputs[field].value===value) return
+      previous.set(field,{value:inputs[field].value,applied:value})
+      inputs[field].value=value
+    }
+    function pick(template) {
+      for(const [field,{value,applied}] of previous) {
+        if(inputs[field].value===applied) inputs[field].value=value
+      }
+      previous.clear()
+      chosenTemplate=template
+      rescheduleTemplate=readDraft=null
+      review.replaceChildren()
+      $('error').textContent=''
+      if(!template) return
+      const sample=instantiate(template,template.start)
+      if(!inputs.name.value) apply('name',sample.name)
+      if(!ideaPicker?.value && !inputs.description.value) apply('description',sample.description)
+      apply('priority',sample.priority)
+      apply('section',sample.section)
+      if(!inputs.tags.value) apply('tags',sample.tags)
+      if(!template.relative) apply('start',template.start)
+      const preview=el('div','','templateSummary')
+      if(template.description) preview.append(el('p',template.description))
+      preview.append(templatePreview(template))
+      const dates=el('details')
+      dates.append(el('summary','Review tasks and deadlines'))
+      dates.addEventListener('invalid',()=>{dates.open=true},true)
+      review.append(preview,dates)
+      readDraft=draftChildren(dates,sample)
+      if(template.relative) {
+        let generated
+        rescheduleTemplate=()=>{
+          const move=date=>templateDate(date,template.start,inputs.start.value)
+          const target=move(template.target)
+          readDraft.reschedule(move)
+          if(generated===undefined || inputs.target.value===generated) {
+            if(generated===undefined) apply('target',target)
+            else {
+              inputs.target.value=target
+              if(previous.has('target')) previous.get('target').applied=target
+            }
+            generated=target
+          }
+        }
+        rescheduleTemplate()
+      } else apply('target',sample.target)
+    }
+    function refresh() {
+      try {rescheduleTemplate?.();$('error').textContent=''}
+      catch(error) {$('error').textContent=error.message}
+    }
+    inputs.start.addEventListener('change',refresh)
+    select.onchange=()=>{
+      try {pick(templates.get(select.value))}
+      catch(error) {$('error').textContent=error.message}
+    }
+    if(initialTemplate) {
+      select.value=initialTemplate.id
+      pick(initialTemplate)
+    }
+  }
   form.onsubmit=e=>{
     e.preventDefault()
     if(!dialog.open || !form.isConnected) return
+    try {rescheduleTemplate?.()}
+    catch(error) {
+      $('error').textContent=error.message
+      inputs.start.focus()
+      return
+    }
     const {note,...fields}=Object.fromEntries(new FormData(form))
     fields.name=fields.name.trim()
     fields.successCriteria=fields.successCriteria.trim()
@@ -332,11 +413,12 @@ function edit(p, draft, afterSave, create) {
     }
     if(readDraft) Object.assign(fields,readDraft())
     const ideaId=ideaPicker?.value
-    if(create || ideaId) {
+    if(create || ideaId || chosenTemplate) {
       const project=change(null,fields,note)
       Object.assign(project,copyChildren(fields,project.id))
       if(ideaId) collection.createFromIdea(project,ideaId)
-      else create(project)
+      else if(create) create(project)
+      else if(commit([project,...projects],false,true)) taskFeedback('Project created from template.')
     } else update(p,fields,note)
     if(!dialog.open) afterSave?.()
   }
