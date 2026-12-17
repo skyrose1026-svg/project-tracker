@@ -12,11 +12,16 @@ assert.deepEqual(parseList(ten.join('\r\n')).map(r=>r.title),ten.map((_,i)=>'Ite
 const mixed=parseList('# Plan\n1) Photo 2.0!\n   A note.\n   1. Child\n\n- First\n* Second\n[ ] Test\n- [x] Done\n[X] More\nUnknown')
 assert.equal(mixed[0].decision,'skip')
 assert.equal(mixed[1].title,'Photo 2.0!')
-assert.equal(mixed[1].description,'A note.')
+assert(mixed[2].canDescribe)
 assert.equal(mixed[2].parent,mixed[1].key)
-assert.deepEqual(mixed.slice(3,6).map(r=>r.title),['First','Second','Test'])
+assert.deepEqual(mixed.slice(4,7).map(r=>r.title),['First','Second','Test'])
 assert.equal(mixed.filter(r=>r.status==='Completed').length,2)
-assert(mixed.at(-1).review)
+assert.equal(mixed[3].parent,mixed[1].key)
+assert.equal(mixed.at(-1).review,'')
+const plain=parseList('Photo 2.0   \n\n2027 goals\r\n• Unit 10\n- [X] Finish 3')
+assert.deepEqual(plain.map(r=>r.title),['Photo 2.0','2027 goals','Unit 10','Finish 3'])
+assert(plain.every(r=>!r.review))
+assert.equal(plain.at(-1).status,'Completed')
 console.log('List parsing passed')
 import {parseCSV} from '../js/task-csv.js'
 const csv=parseCSV('title,description,priority,due_date,completed\r\n"A, B","One ""quote""\r\ntwo",HIGH,2028-02-29,true')
@@ -31,12 +36,25 @@ console.log('CSV checks passed')
 import {evaluate} from '../js/task-preview.js'
 const project={tasks:[{goalId:'a',title:'Existing'}]}
 const incoming=parseList('- existing \n- NEW\n- new')
-assert.equal(evaluate(incoming,project,'a').duplicates.size,2)
-assert.equal(evaluate(incoming,project,'b').duplicates.size,1)
+assert.equal(evaluate(incoming,project).duplicates.size,2)
 incoming[0].duplicate='skip'
 incoming[2].duplicate='keep'
-assert.equal(evaluate(incoming,project,'a').ready.length,2)
-assert.equal(evaluate(incoming,project,'a').issues.size,0)
+assert.equal(evaluate(incoming,project).ready.length,2)
+assert.equal(evaluate(incoming,project).issues.size,0)
+assert.equal(evaluate(parseList('Room  42\nROOM 42'),project).duplicates.size,1)
+assert.equal(evaluate(parseList(ten.join('\n')),project).ready.length,10)
+const nested=parseList('Parent\n  details\n  - child')
+assert.equal(evaluate(nested,project).issues.size,2)
+nested[1].decision='description'
+nested[2].decision='child'
+for(let i=0;i<2;i++){
+  const {ready,issues}=evaluate(nested,project)
+  assert.equal(issues.size,0)
+  assert.deepEqual(ready.map(x=>x.title),['Parent','child'])
+  assert.equal(ready[0].description,'details')
+}
+assert.equal(nested[0].description,'')
+assert.equal(evaluate(nested.slice(1),project).issues.size,2)
 console.log('Duplicate checks passed')
 import {appendTasks} from '../js/tasks.js'
 const empty={id:'p',goals:[],tasks:[]}

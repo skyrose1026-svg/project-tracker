@@ -85,7 +85,7 @@ export function library(modal,commit,edit,getData) {
         const box=el('fieldset')
         const title=field(box,label+' title','',item.title,'text',true)
         const desc=field(box,'Description','',item.description,'textarea')
-        const target=field(box,'Target','',item.target,'date',!task)
+        const target=field(box,'Target','',item.target,'date')
         const priority=task?field(box,'Priority','',item.priority||'Medium',choices.priority):null
         const repeat=task?field(box,'Repeat','',item.recurrence?.stopped?'None':item.recurrence?.frequency||'None',frequencies):null
         box.append(button('Remove from draft',()=>box.remove()))

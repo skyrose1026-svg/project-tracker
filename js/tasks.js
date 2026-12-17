@@ -50,7 +50,7 @@ export function childActions(modal,update,details) {
       field(form,'Status','status',x?.status||'Not started',choices.status)
       field(form,'Priority','priority',x?.priority||'Medium',choices.priority)
     } else field(form,'State','state',x?.completedAt?'Completed':'Open',['Open','Completed'])
-    field(form,task?'Due date':'Target date','target',x?.target,'date',!task)
+    field(form,task?'Due date':'Target date','target',x?.target,'date').max='9999-12-31'
     if(task) {
       field(form,'Task notes','notes',x?.notes,'textarea')
       const goal=field(form,'Goal','goalId','',[])
@@ -70,6 +70,7 @@ export function childActions(modal,update,details) {
     form.append(actions)
     form.onsubmit=e=>{
       e.preventDefault()
+      if(!form.isConnected) return
       const {state,...values}=Object.fromEntries(new FormData(form))
       values.title=values.title.trim()
       if(!values.title) return $('error').textContent='Enter a title.'
@@ -82,17 +83,78 @@ export function childActions(modal,update,details) {
     modal('Delete task?',el('p','Permanently delete “'+t.title+'”? Subtasks and guide text will be kept.'),
       button('Cancel',()=>back(p)),button('Delete permanently',()=>save(p,'tasks',t,null,back),'danger'))
   }
-  function panel(p,importTasks) {
+  function removeTasks(p,g,visible,back) {
+    // These checkboxes select IDs only. Completion never changes during review.
+    const list=el('div','','removalList')
+    const count=el('strong')
+    count.setAttribute('role','status')
+    const selected=new Set()
+    const boxes=visible.map(task=>{
+      const row=el('label')
+      const check=el('input')
+      check.type='checkbox'
+      check.value=task.id
+      check.onchange=()=>{
+        if(check.checked) selected.add(task.id)
+        else selected.delete(task.id)
+        refresh()
+      }
+      const info=el('div')
+      const goal=!g && p.goals.find(item=>item.id===task.goalId)
+      info.append(el('span',task.title),el('small',[task.status,task.target,goal?.title].filter(Boolean).join(' · ')))
+      row.append(check,info)
+      list.append(row)
+      return check
+    })
+    const all=button('Select all',()=>{
+      const checked=selected.size!==boxes.length
+      selected.clear()
+      for(const check of boxes) {
+        check.checked=checked
+        if(checked) selected.add(check.value)
+      }
+      refresh()
+    })
+    const remove=button('Remove selected',review,'danger')
+    const actions=el('div','','actions')
+    actions.append(all,button('Cancel',()=>back(p)),remove)
+    const scope=el('small',(g?p.name+' · '+g.title:p.name)+' · Only visible tasks are listed.')
+    function refresh() {
+      count.textContent=selected.size+' of '+boxes.length+' selected'
+      all.textContent=selected.size===boxes.length?'Deselect all':'Select all'
+      remove.disabled=!selected.size
+    }
+    function show() {
+      modal('Remove tasks',scope,actions,count,list)
+      all.focus()
+    }
+    function review() {
+      if(!selected.size) return
+      const names=el('ul','','removalReview')
+      for(const t of visible) if(selected.has(t.id)) names.append(el('li',t.title))
+      const confirm=button('Delete permanently',()=>{
+        if(!confirm.isConnected) return
+        const next=update(p,syncTasks(p,p.tasks.filter(t=>!selected.has(t.id))))
+        if(next) back(next)
+      },'danger')
+      modal('Remove '+selected.size+(selected.size===1?' task?':' tasks?'),
+        el('p','These tasks will be deleted from the project and any linked goals. Guide text and unselected subtasks will be kept. This cannot be undone.'),
+        names,button('Back',show),button('Cancel',()=>back(p)),confirm)
+    }
+    refresh()
+    show()
+  }
+  function panel(p,importTasks,retainedList) {
     const box=el('section','','children')
     box.append(progress(p))
     for(const kind of ['tasks','milestones']) {
       const heading=el('div','','row')
-      heading.append(el('h3',kind==='tasks'?'Tasks':'Milestones'))
+      heading.append(el('h3',kind==='tasks'?'Checklist':'Milestones'))
       if(!p.archived && kind==="tasks") heading.append(button("Import Tasks",()=>importTasks(p),"primary"))
       if(!p.archived) heading.append(button(kind==='tasks'?'Add task':'Add milestone',()=>editor(p,kind)))
       box.append(heading)
       if(kind==='tasks') {
-        box.append(taskList({p,items:p.tasks,readOnly:p.archived,update,back:details,children:{toggle,editor,removeTask}}))
+        box.append(retainedList||taskList({p,items:p.tasks,readOnly:p.archived,update,back:details,children:{toggle,editor,removeTask,removeTasks,save}}))
         continue
       }
       for(const x of p[kind]) {
@@ -107,7 +169,7 @@ export function childActions(modal,update,details) {
     }
     return box
   }
-  return {panel,editor,toggle,save,removeTask}
+  return {panel,editor,toggle,save,removeTask,removeTasks}
 }
 
 // Draft records stay out of persistent data until the project form is submitted.
@@ -128,7 +190,7 @@ export function draftChildren(form,draft) {
       box.append(el('legend',task?'Task':'Milestone'))
       if(item.recurrence && !item.recurrence.stopped) box.append(el('small','Repeats '+item.recurrence.frequency))
       const title=field(box,'Title','',item.title,'text',true)
-      const target=field(box,task?'Due date':'Target date','',item.target,'date',!task)
+      const target=field(box,task?'Due date':'Target date','',item.target,'date')
       box.append(button('Discard',()=>box.remove()))
       form.insertBefore(box,form.lastElementChild)
       read.push(result=>{

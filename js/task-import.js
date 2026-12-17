@@ -1,4 +1,4 @@
-import {parseList} from './task-parser.js'
+import {parseList,maxImportRows} from './task-parser.js'
 import {parseCSV} from './task-csv.js'
 import {previewTasks} from './task-preview.js'
 import {$,button,el,field} from './ui.js'
@@ -37,12 +37,13 @@ export function taskImport(context) {
       if(text.length>1048576 || text.split(/\r\n?|\n/).length>10000)
         throw Error('Split this input into smaller lists (up to 1 MiB and 10,000 lines).')
       const rows=type==='csv'?parseCSV(text):parseList(text)
-      if(rows.length>500) throw Error('Review up to 500 entries at a time. Split this list before importing.')
+      if(rows.length>maxImportRows) throw Error('Review up to '+maxImportRows+' entries at a time. Split this list before importing.')
       previewTasks(rows,context,show)
     } catch(error) {if(panel.isConnected) $('error').textContent=error.message}
     finally {preview.disabled=false}
   },'primary')
   actions.append(button('Cancel',cancel),preview)
+  paste.append(el('small','Paste one task per line. Numbers, bullets and Markdown checkboxes are supported.'))
   panel.append(tabs,paste,upload,el('small','Review before saving. Files are read only in this browser.'),actions)
   function choose(file) {
     paste.hidden=file

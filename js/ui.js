@@ -65,7 +65,7 @@ export function card(p,open,update,remove) {
   const title=button(p.name,()=>open(p),'name')
   const info=el('div')
   info.append(title,el('small','Updated '+stamp(p.updated)))
-  info.append(progress(p))
+  if(p.tasks.some(t=>!t.archived)) info.append(progress(p))
   const actions=el('div','','actions')
   if(p.archived) actions.append(button('Restore',()=>update(p,{archived:false})),button('Delete',()=>remove(p),'danger'))
   else if(p.status==='Completed') actions.append(button('Reopen',()=>update(p,{status:'In progress'})))
@@ -78,23 +78,30 @@ export function card(p,open,update,remove) {
     actions.append(select)
   }
   const deadline=due(p)
-  article.append(meta,info,el('p',p.description,'description'),el('small',p.tags.map(t=>'#'+t).join(' '),'tags'),
-    el('span',[deadline,p.target].filter(Boolean).join(' · '),deadline==='Overdue'?'danger':'date'),actions)
+  article.append(meta,info)
+  if(p.description.trim()) article.append(el('p',p.description,'description'))
+  if(p.tags.length) article.append(el('small',p.tags.map(t=>'#'+t).join(' '),'tags'))
+  if(p.target) article.append(el('span',(deadline||'Target')+' · '+p.target,deadline==='Overdue'?'danger':'date'))
+  article.append(actions)
   if(p.archived || p.status==='Completed') actions.prepend(el('small',p.status))
   return article
 }
 export function progress(p) {
-  const {done:count,percent}=completion(p.tasks)
-  if(!p.tasks.length) return el('small','No tasks yet','taskProgress')
-  const label=count+' of '+p.tasks.length+' tasks completed'
-  const box=el('div','','taskProgress')
+  return taskMeter(p.tasks,'taskProgress')
+}
+
+export function taskMeter(items,cls='goalMeter') {
+  const {done:count,total,percent}=completion(items)
+  const label=count+' of '+total+' tasks completed'
+  const box=el('div','',cls)
   box.setAttribute('role','status')
+  if(!total) {box.textContent='No tasks yet';return box}
   const line=el('div','','progressLine')
   line.append(el('small',label),el('strong',percent+'%'))
   box.append(line)
   const bar=el('progress')
   bar.setAttribute('aria-label',label+' · '+percent+'%')
-  bar.max=p.tasks.length
+  bar.max=total
   bar.value=count
   box.append(bar)
   return box

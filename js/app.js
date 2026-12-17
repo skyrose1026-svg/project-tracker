@@ -2,14 +2,15 @@ import {taskImport} from "./task-import.js"
 import {goalActions} from './goals.js'
 import {timeline} from "./timeline.js"
 import {library} from './library.js'
-import {upcoming} from './upcoming.js'
+import {upcoming,agenda} from './upcoming.js'
+import {eventsFor} from './dates.js'
 import {renderCalendar} from './calendar.js'
 import {openHelp} from "./help.js"
 import {childActions,draftChildren,appendTasks} from "./tasks.js"
 import {metricMatch,copyChildren,choices,change,duplicate,due,matches,sorts} from './projects.js'
 import {read,save,protect,recovery} from './storage.js'
 import {parse,download,counts,mergePreview} from './backup.js'
-import {$,el,button,options,summary,stamp,card,icon} from './ui.js'
+import {$,el,button,field,options,summary,stamp,card,icon} from './ui.js'
 
 document.querySelectorAll('[data-icon]').forEach(n=>n.prepend(icon(n.dataset.icon)))
 const dialog=document.querySelector('dialog'), panel=$('panel')
@@ -30,8 +31,12 @@ children.importTasks=(p,g)=>taskImport({p,g,modal,cancel:()=>g?goals.open(p,g,'C
     return true
   }})
 const goals=goalActions(modal,update,details,children)
+const viewKey='project-tracker.dashboard-view'
+let preferredView=0
+try {if(localStorage.getItem(viewKey)==='compact') preferredView=1}
+catch { /* Preferences are optional when storage is unavailable. */ }
 let page="home"
-let data=read(warn),projects=data.projects, metric="", section='All', archived=false, view=0, recent=false
+let data=read(warn),projects=data.projects, metric="", section='All', archived=false, view=preferredView, recent=false
 for(const key of ['priority','status']) options(panel.elements[key],choices[key],'Any')
 const collection=library(modal,commit,edit,()=>data)
 $('capture').onclick=()=>collection.capture()
@@ -56,6 +61,10 @@ function render() {
   }
   $('title').textContent=archived?'Archived projects':extra?$(page).textContent:'Overview'
   $('new').hidden=$('summary').hidden=archived
+  const home=!extra && !archived && view!==2
+  $('quickAdd').hidden=$('agenda').hidden=!home
+  $('new').classList.toggle('primary',!home)
+  if(home) agenda($('agendaGroups'),scoped,openEvent)
   $('archive').setAttribute('aria-pressed',archived)
   $('archive').replaceChildren(icon(archived?'layers':'archive'),archived?'Overview':'Archived')
   ;[...$('sections').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===section))
@@ -64,11 +73,11 @@ function render() {
   $('sections').hidden=catalog
   if(catalog) return collection.show($('extra'),page)
   if(page==='timeline') return timeline($('extra'),scoped,details)
-  if(page==='upcoming') return upcoming($('extra'),scoped,details,children,goals)
+  if(page==='upcoming') return upcoming($('extra'),scoped,openEvent,children)
   summary(scoped,metric,label=>{
     reset()
     metric=label
-    if(view===2) view=0
+    if(view===2) view=preferredView
     render()
     $('listTitle').tabIndex=-1
     $('listTitle').focus()
@@ -89,29 +98,44 @@ function render() {
   $('projects').hidden=$('recent').hidden=$('sort').parentElement.hidden=calendar
   if(recent) list=list.slice(0,5)
   $('recent').setAttribute('aria-pressed',recent)
-  $('listTitle').textContent=recent?'Latest five':metric || 'Projects'
+  $('listTitle').textContent=recent?'Latest five':metric || (archived?'Projects':'Active projects')
+  const latest=$('latest')
+  latest.hidden=!home || recent || list.length<=5
+  latest.replaceChildren()
+  if(!latest.hidden) {
+    latest.append(el('h2','Recently updated projects'))
+    for(const project of [...list].sort(sorts[0]).slice(0,5)) {
+      const link=button('',()=>details(project),'itemRow')
+      link.append(el('span',project.name),el('small',project.section+' · '+stamp(project.updated)))
+      latest.append(link)
+    }
+  }
 
   $('result').replaceChildren()
-  if(metric || count || $('search').value) $('result').append(calendar?'Filtered calendar ':list.length+' matching projects ',button('Clear filters',()=>{reset();render()}))
+  const filtered=metric || count || $('search').value || recent
+  if(filtered) $('result').append(calendar?'Filtered calendar ':list.length+' matching projects ',button('Clear filters',()=>{
+    reset()
+    render()
+    $('search').focus()
+  }))
   $('empty').hidden=calendar || !!list.length
   if(calendar) {
     $('projects').replaceChildren()
     $('listTitle').textContent='Project calendar'
-    renderCalendar(list,({project,kind,item},focus)=>{
-      if(kind==='goals') goals.open(project,item)
-      else if(item) children.editor(project,kind,item)
-      else details(project)
+    renderCalendar(list,(event,focus)=>{
+      openEvent(event)
       dialog.addEventListener('close',focus,{once:true})
     },filters)
     return
   }
   $('projects').classList.toggle('compact',view===1)
   $('projects').replaceChildren(...list.map(p=>card(p,details,update,remove)))
-  const noMatch=scoped.length>0 || !!metric
+  const noMatch=!!filtered
+  $('first').hidden=noMatch
   $('empty').querySelector('h3').textContent=noMatch?'No matching projects':archived?'No archived projects':'No projects yet'
   $('empty').querySelector('p').textContent=noMatch?'Try another search or clear your filters.':archived?'Archived projects will appear here.':'Create your first project to start tracking progress.'
-  $('first').replaceChildren(...(noMatch?['Clear filters']:archived?['Back to overview']:[icon('plus'),'Create project']))
-  $('first').onclick=()=>noMatch?(reset(),render()):archived?$('archive').click():edit()
+  $('first').replaceChildren(...(archived?['Back to overview']:[icon('plus'),'Create project']))
+  $('first').onclick=()=>archived?$('archive').click():edit()
 }
 function modal(title,...children) {
   $('dialogTitle').textContent=title
@@ -123,7 +147,15 @@ function modal(title,...children) {
   focus.focus()
 }
 $('close').onclick=()=>dialog.close()
-function commit(next,importing=false,requirePersistent=false) {
+// Task mutations return directly to the workspace. Refresh the underlying view once on exit.
+let refreshOnClose=false
+dialog.addEventListener('close',()=>{
+  if(refreshOnClose) {
+    refreshOnClose=false
+    render()
+  }
+})
+function commit(next,importing=false,requirePersistent=false,keepWorkspace=false) {
   const state=Array.isArray(next)?{...data,projects:next}:next
   try {
     if(!save(state,importing || requirePersistent)) warn('Temporary changes only. Export before leaving. Browser storage is unavailable.')
@@ -136,7 +168,12 @@ function commit(next,importing=false,requirePersistent=false) {
   }
   data=state
   projects=data.projects
-  if(importing) {page='home';view=0;reset();archived=false;section='All'}
+  if(importing) {page='home';view=preferredView;reset();archived=false;section='All'}
+  if(keepWorkspace) {
+    refreshOnClose=true
+    return true
+  }
+  refreshOnClose=false
   dialog.close()
   render()
   return true
@@ -145,7 +182,7 @@ function update(p,fields,note) {
   const item=change(p,fields,note)
   if(!p) Object.assign(item,copyChildren(fields,item.id))
   const needsStorage=p && (fields.goals!==undefined || fields.tasks!==undefined)
-  if(commit(p?projects.map(old=>old===p?item:old):[item,...projects],false,needsStorage)) return item
+  if(commit(p?projects.map(old=>old===p?item:old):[item,...projects],false,needsStorage,dialog.open && !!fields.tasks)) return item
 }
 function remove(p) {
   modal('Delete project?',el('p','Permanently delete “'+p.name+'” and its history? This cannot be undone.'),
@@ -154,6 +191,9 @@ function remove(p) {
 function edit(p, draft, afterSave, create) {
   const form=$('editor').content.firstElementChild.cloneNode(true)
   const inputs=form.elements
+  const more=form.querySelector('details')
+  more.open=!!(p || draft)
+  more.addEventListener('invalid',()=>{more.open=true},true)
   for(const [key,values] of Object.entries(choices)) options(inputs[key],values)
   inputs.section.value=section==='Personal'?'Personal':'Work'
   inputs.priority.value='Medium'
@@ -166,11 +206,15 @@ function edit(p, draft, afterSave, create) {
   const readDraft=draft && !p?draftChildren(form,draft):null
   form.onsubmit=e=>{
     e.preventDefault()
+    if(!dialog.open || !form.isConnected) return
     const {note,...fields}=Object.fromEntries(new FormData(form))
     fields.name=fields.name.trim()
+    fields.successCriteria=fields.successCriteria.trim()
+    if(!fields.successCriteria && !p?.successCriteria) delete fields.successCriteria
     fields.tags=[...new Set(fields.tags.split(',').map(t=>t.trim()).filter(Boolean))]
     if(!fields.name || [fields.start,fields.target].some(d=>d && d.length!==10) ||
        (fields.target && fields.start>fields.target)) {
+      more.open=true
       $('error').textContent='Enter a name and valid dates with a four-digit year. Target must be on or after start.'
       return
     }
@@ -184,7 +228,72 @@ function edit(p, draft, afterSave, create) {
   }
   modal(p?'Edit project':'New project',form)
 }
-function details(p) {
+// Keep disclosures open across checklist updates within the current project.
+let workspaceId
+const expanded=new Set()
+dialog.addEventListener('close',()=>{if(!dialog.open) expanded.clear()})
+function projectPanels(p) {
+  if(workspaceId!==p.id) expanded.clear()
+  workspaceId=p.id
+  const side=el('div','','projectPanels')
+  function panel(title,fill) {
+    const section=el('details','','projectPanel')
+    section.append(el('summary',title))
+    let populated=false
+    function show() {
+      if(!section.open) {
+        expanded.delete(title)
+        return
+      }
+      expanded.add(title)
+      if(!populated) {
+        fill(section)
+        populated=true
+      }
+    }
+    section.open=expanded.has(title)
+    if(section.open) show()
+    section.ontoggle=()=>{if(section.isConnected) show()}
+    side.append(section)
+  }
+  side.append(goals.panel(p))
+  panel('Overview',section=>{
+    for(const [label,value] of [['Description',p.description],['Project objective',p.goal],['Success criteria',p.successCriteria]]) {
+      if(value) section.append(el('strong',label),el('p',value))
+    }
+    section.append(el('small','Created '+stamp(p.created)+' · Updated '+stamp(p.updated)))
+  })
+  panel('Guide',section=>{
+    if(!p.goals.length) section.append(el('small','Guides are optional. Add a goal to start a guide.'))
+    for(const g of p.goals) {
+      const label=g.title+' · '+g.guide.length+(g.guide.length===1?' step':' steps')+(g.archived?' · Archived':'')
+      section.append(button(label,()=>goals.open(p,g,'Guide'),'textAction'))
+    }
+  })
+  panel('Notes',section=>{
+    if(!p.archived) section.append(button('Add note',()=>{edit(p);dialog.querySelector('[name=note]').focus()},'textAction'))
+    section.append(el('strong','Activity'))
+    for(const h of p.history.slice().reverse()) {
+      section.append(el('p',stamp(h.at)+'\n'+(h.type==='note'?'Note: ':'Status: ')+h.value,'event'))
+    }
+  })
+  panel('Calendar',section=>{
+    const dates=eventsFor(p).sort((a,b)=>a.date.localeCompare(b.date))
+    if(!dates.length) section.append(el('small','No scheduled dates yet.'))
+    for(const {date,label,kind,item,status} of dates) {
+      const row=el('div','','projectDate')
+      row.append(el('small',date+' · '+label))
+      if(!item) row.append(el('strong',kind==='target'?(due(p)||p.status):p.name))
+      else {
+        const open=()=>kind==='goals'?goals.open(p,item):children.editor(p,kind,item)
+        row.append(p.archived?el('strong',item.title):button(item.title,open,'textAction'),el('small',status))
+      }
+      section.append(row)
+    }
+  })
+  return side
+}
+function details(p,retainedList) {
   const actions=el('div','','actions')
   if(p.archived) actions.append(button('Restore',()=>update(p,{archived:false})),button('Delete',()=>remove(p),'danger'))
   else actions.append(button('Edit / add note',()=>edit(p),'primary'),
@@ -192,35 +301,67 @@ function details(p) {
     button('Duplicate',()=>commit([duplicate(p),...projects])),
     button('Archive',()=>update(p,{archived:true})))
   const workspace=el('div','','projectWorkspace')
-  const goalPanel=goals.panel(p)
-  const checklist=children.panel(p,children.importTasks)
-  const jump=button('Goals ('+p.goals.length+')',()=>{
-    goalPanel.tabIndex=-1
-    goalPanel.focus()
-    goalPanel.scrollIntoView({block:'start'})
+  const panels=projectPanels(p)
+  const checklist=children.panel(p,children.importTasks,retainedList)
+  const jump=button('Goals & details',()=>{
+    panels.tabIndex=-1
+    panels.focus()
+    panels.scrollIntoView({block:'start'})
   },'goalJump')
   actions.append(jump)
-  workspace.append(checklist,goalPanel)
-  modal(p.name,el('small',[p.section,p.status,p.priority+' priority',...p.tags].join(' · ')),actions,workspace,
-    el('p',p.description),el('p',p.goal?'Project objective: '+p.goal:''),
-    el('p','Start: '+(p.start||'—')+'   Target: '+(p.target||'—')+' '+due(p)),
-    el('small','Created '+stamp(p.created)+' · Updated '+stamp(p.updated)),el('h3','Activity'),
-    ...p.history.slice().reverse().map(h=>el('p',stamp(h.at)+'\n'+(h.type==='note'?'Note: ':'Status: ')+h.value,'event')))
+  workspace.append(checklist,panels)
+  modal(p.name,el('small',[p.section,p.status,p.priority+' priority',...p.tags].join(' · ')),actions,workspace)
+}
+function openEvent({project,kind,item}) {
+  if(kind==='goals') goals.open(project,item)
+  else if(item) children.editor(project,kind,item,()=>dialog.close())
+  else details(project)
+}
+$('allDates').onclick=()=>navigate('upcoming')
+$('quickAdd').onclick=()=>{
+  const available=projects.filter(p=>!p.archived && (section==='All'||section===p.section)).sort(sorts[0])
+  const form=el('form')
+  if(available.length) {
+    const title=field(form,'Task title','title','','text',true)
+    title.autofocus=true
+    const destination=field(form,'Project','project','',[])
+    for(const p of available) destination.add(new Option(p.section+' · '+p.name,p.id))
+    form.append(el('button','Add task','primary'))
+    form.onsubmit=e=>{
+      e.preventDefault()
+      if(!form.isConnected || !dialog.open) return
+      if(!title.value.trim()) {
+        $('error').textContent='Enter a task title.'
+        return title.focus()
+      }
+      const project=available.find(p=>p.id===destination.value)
+      children.save(project,'tasks',null,{title:title.value.trim(),description:'',target:'',notes:'',
+        goalId:null,status:'Not started',priority:'Medium'},()=>dialog.close())
+    }
+  } else form.append(el('p','Create a project in this section to start adding tasks.'))
+  const actions=el('div','','actions')
+  actions.append(button('New project',()=>edit()),button('Capture idea',()=>collection.capture()))
+  modal('Quick Add',form,actions)
 }
 $('new').onclick=()=>edit()
 function navigate(id) {
   archived=false
   page=id==='schedule'?'home':id
-  view=id==='schedule'?2:0
+  view=id==='schedule'?2:preferredView
   reset()
   render()
 }
 for(const tab of $('pages').children) tab.onclick=()=>navigate(tab.id)
-$('archive').onclick=()=>{page='home';archived=!archived; if(view===2) view=0; reset(); render()}
+$('archive').onclick=()=>{page='home';archived=!archived; if(view===2) view=preferredView; reset(); render()}
 for(const b of $('sections').children) b.onclick=()=>{section=b.textContent;render()}
 Array.from($('views').children).forEach((b,index)=>{
   b.onclick=()=>{
     view=index
+    if(view!==2) {
+      preferredView=view
+      try {localStorage.setItem(viewKey,view===1?'compact':'cards')}
+      catch { /* Keep this session's preference. */ }
+    }
     if(view===2) {recent=false;metric=''}
     render()
   }
@@ -299,3 +440,5 @@ function checkDay() {
 }
 window.addEventListener('focus',checkDay)
 setInterval(checkDay,60000)
+
+$('startup')?.remove()

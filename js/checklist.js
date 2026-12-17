@@ -41,25 +41,11 @@ export function reorder(items,index,delta) {
   return sorted.map((x,position)=>({...x,position}))
 }
 
-export function checklistView({p,g,items,children,readOnly,update,back}) {
+export function checklistView({p,g,items,children,readOnly,update,back},retainedList) {
   const root=el('section','','checklist')
   if(!readOnly) {
     root.append(button("Import Tasks",()=>children.importTasks(p,g),"primary"))
-    const form=el('form','','quickItem')
-    const title=field(form,'New action','title','','text',true)
-    title.placeholder='What needs doing?'
-    form.append(el('button','Add item','primary'))
-    form.onsubmit=e=>{
-      e.preventDefault()
-      if(!title.value.trim()) return title.focus()
-      children.save(p,'tasks',null,{title:title.value.trim(),description:'',status:'Not started',priority:g.priority,
-        target:'',notes:'',goalId:g.id},next=>{
-          back(next)
-          document.querySelector('.quickItem input')?.focus()
-        })
-    }
-    root.append(form)
-    const free=p.tasks.filter(t=>!t.goalId)
+    const free=p.tasks.filter(t=>!t.archived && !t.goalId)
     if(free.length) {
       const picker=el('div','','itemRow')
       const select=field(picker,'Existing project task','link','',[])
@@ -68,7 +54,7 @@ export function checklistView({p,g,items,children,readOnly,update,back}) {
       root.append(picker)
     }
   }
-  root.append(taskList({p,g,items,children,readOnly,update,back}))
+  root.append(retainedList||taskList({p,g,items,children,readOnly,update,back}))
   return root
 }
 
@@ -77,29 +63,83 @@ const hiddenDone=new Set()
 export function taskList({p,g,items,children,readOnly,update,back}) {
   const id=g?.id||p.id
   const root=el('div','','taskList')
+  if(!readOnly) {
+    const form=el('form','','quickItem')
+    const title=field(form,g?'New action':'New task','title','','text',true)
+    title.placeholder='What needs doing?'
+    title.pattern=String.raw`.*\S.*`
+    form.append(el('button',g?'Add item':'Add','primary'))
+    form.onsubmit=e=>{
+      e.preventDefault()
+      // A successful synchronous save replaces this form. Ignore queued repeats.
+      if(!form.isConnected) return
+      const value=title.value.trim()
+      if(!value) return title.focus()
+      children.save(p,'tasks',null,{title:value,description:'',status:'Not started',
+        priority:g?.priority||'Medium',target:'',notes:'',goalId:g?.id||null},next=>{
+          back(next)
+          document.querySelector('dialog .quickItem input')?.focus()
+        })
+    }
+    root.append(form)
+  }
   const hide=el('input')
   hide.type='checkbox'
   hide.checked=hiddenDone.has(id)
   const label=el('label','','hideDone')
   label.append(hide,'Hide completed')
   const list=el('div')
-  root.append(label,list)
+  const controls=el('div','','actions taskControls')
+  controls.append(label)
+  const visibleTasks=()=>items.filter(t=>!t.archived && (!hide.checked || !t.completedAt))
+  const remove=button('Remove tasks',()=>{
+    const scroll=root.closest('dialog').scrollTop
+    children.removeTasks(p,g,visibleTasks(),next=>{
+      if(next===p) {
+        back(p,root)
+        remove.focus({preventScroll:true})
+        root.closest('dialog').scrollTop=scroll
+      } else restoreFocus(next,null,scroll)
+    })
+  },'danger')
+  if(!readOnly) controls.append(remove)
+  root.append(controls,list)
   hide.onchange=()=>{
     if(hide.checked) hiddenDone.add(id)
     else hiddenDone.delete(id)
     draw()
   }
   const byId=new Map(items.map(t=>[t.id,t]))
-  function restoreFocus(next,taskId) {
-    back(next)
-    const row=Array.from(document.querySelectorAll('dialog .taskLine')).find(r=>r.dataset.id===taskId)
-    const input=row?.querySelector('input')||document.querySelector('dialog .hideDone input')
-    input?.focus()
+  function restoreFocus(next,taskId,scroll=root.closest('dialog').scrollTop,retain=false) {
+    back(next,retain?root:undefined)
+    const dialog=document.querySelector('dialog')
+    const row=Array.from(dialog.querySelectorAll('.taskLine')).find(r=>r.dataset.id===taskId)
+    const target=row?.querySelector('input') || dialog.querySelector('.archivedTasks summary') || dialog.querySelector('.hideDone input')
+    target?.focus({preventScroll:true})
+    dialog.scrollTop=scroll
+  }
+  function archive(task,archived) {
+    const tasks=p.tasks.map(t=>t===task?{...t,archived}:t)
+    const next=update(p,syncTasks(p,tasks))
+    if(next) restoreFocus(next,task.id)
+  }
+  const archived=items.filter(t=>t.archived)
+  if(archived.length) {
+    const group=el('details','','archivedTasks')
+    group.append(el('summary','Archived tasks ('+archived.length+')'))
+    for(const task of archived) {
+      const row=el('div','','itemRow')
+      row.append(el('span',task.title+' · '+task.status))
+      if(!readOnly) row.append(button('Restore task',()=>archive(task,false)))
+      group.append(row)
+    }
+    root.append(group)
   }
   function draw() {
     list.replaceChildren()
-    const visible=items.filter(t=>!hide.checked || !t.completedAt)
-    if(!visible.length && items.length) list.append(el('small','All tasks completed'))
+    const visible=visibleTasks()
+    remove.disabled=!visible.length
+    if(!visible.length && items.length>archived.length) list.append(el('small','All tasks completed'))
     visible.forEach((t,i)=>{
       const row=el('div','','itemRow taskLine')
       row.dataset.id=t.id
@@ -111,15 +151,40 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
       check.setAttribute('aria-label','Completed · '+t.title)
       check.onchange=()=>{
         check.checked=!!t.completedAt
-        children.toggle(p,'tasks',t,next=>restoreFocus(next,t.id))
+        const scroll=root.closest('dialog').scrollTop
+        children.toggle(p,'tasks',t,next=>{
+          // A successor or a hidden row changes list membership and ordering.
+          if(hide.checked || next.tasks.length!==p.tasks.length) {
+            restoreFocus(next,hide.checked?(visible[i+1]?.id || visible[i-1]?.id):t.id,scroll)
+            return
+          }
+          // Rebind handlers to the saved records while retaining the checklist DOM.
+          p=next
+          const saved=p.tasks.find(item=>item.id===t.id)
+          items=items.map(item=>item===t?saved:item)
+          t=saved
+          visible[i]=t
+          byId.set(t.id,t)
+          check.checked=!!t.completedAt
+          row.classList.toggle('done',check.checked)
+          state.textContent=t.status
+          restoreFocus(next,t.id,scroll,true)
+        })
       }
-      const edit=()=>children.editor(p,'tasks',t,back)
+      const edit=()=>children.editor(p,'tasks',t,returnToList())
       const info=el('div','','taskInfo')
       const parent=byId.get(t.parentTaskId)
       if(parent) info.append(el('small','Subtask of '+parent.title))
-      info.append(readOnly?el('strong',t.title):button(t.title,edit,'name'),
-        el('small',[t.priority,t.target,t.status,!g&&p.goals.find(goal=>goal.id===t.goalId)?.title,
-          t.recurrence && !t.recurrence.stopped?t.recurrence.frequency:null].filter(Boolean).join(' · ')))
+      const state=el('span',t.status)
+      const metadata=el('small',[t.priority,t.target].filter(Boolean).join(' · ')+' · ')
+      metadata.append(state)
+      if(!g && t.goalId) metadata.append(' · '+p.goals.find(goal=>goal.id===t.goalId)?.title)
+      if(t.recurrence && !t.recurrence.stopped) metadata.append(' · '+t.recurrence.frequency)
+      const returnToList=()=>{
+        const scroll=root.closest('dialog').scrollTop
+        return next=>restoreFocus(next,t.id,scroll)
+      }
+      info.append(readOnly?el('strong',t.title):button(t.title,edit,'name'),metadata)
       if(g && t.description) info.append(el('p',t.description))
       if(g && t.notes) info.append(el('p','Notes · '+t.notes))
       row.append(check,info)
@@ -141,7 +206,7 @@ export function taskList({p,g,items,children,readOnly,update,back}) {
           }
           const next=update(p,syncTasks(p,tasks))
           if(next) restoreFocus(next,t.id)
-        }),button('Delete',()=>children.removeTask(p,t,back),'danger'))
+        }),button('Archive task',()=>archive(t,true)),button('Delete',()=>children.removeTask(p,t,returnToList()),'danger'))
         row.append(button('Edit',edit,'editTask'),menu)
       }
       list.append(row)

@@ -85,6 +85,8 @@ label{display:grid;gap:5px;font-size:14px;font-weight:550;min-width:0}
 label :is(input,select,textarea){width:100%;font-weight:400}
 textarea{resize:vertical}
 .fields{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.projectDetails summary{cursor:pointer;font-weight:600;color:var(--green)}
+.projectDetails>*+*{margin-top:12px}
 #body form{display:grid;gap:12px}
 @media(max-width:950px){
  #summary>button{display:flex;flex-direction:column;padding:14px 4px;gap:5px}
@@ -172,7 +174,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .weekly .day{min-height:245px}
 .day time{display:inline-grid;min-width:28px;min-height:28px;place-items:center;font-weight:600;font-size:14px}
 .day [aria-current]{background:var(--green);color:white;border-radius:20px}
-.agendaDate{display:none}
+.agendaDate,.agendaCount{display:none}
 .calendarItem{display:grid;justify-content:stretch;gap:1px;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;margin-top:5px;padding:6px 8px;font-size:13px;border:0;border-left:3px solid currentColor;border-radius:6px}
 .calendarItem strong{font-size:11px;text-transform:uppercase;letter-spacing:.05em}
 .calendarItem span{color:var(--ink)}
@@ -186,10 +188,18 @@ button:disabled{opacity:.55;cursor:not-allowed}
  #days{display:block;background:white;border:0}
  .weekday,.dayNumber,.day.noEvents{display:none}
  .agendaDate{display:inline}
+ .agendaCount{display:inline;font-weight:400;font-size:13px}
+ .calendarItem.finished small{grid-column:2}
+ .day time{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
  .day,.weekly .day{min-height:0;padding:12px;border-top:1px solid var(--line)}
  .day time{padding:0 8px}
  .calendarItem{font-size:15px;padding:10px;grid-template-columns:78px minmax(0,1fr);align-items:baseline}
  .sort{max-width:100%}
+}
+@media(max-width:420px){
+ .calendarItem{grid-template-columns:minmax(0,1fr);gap:3px;line-height:1.4}
+ .calendarItem.finished small{grid-column:1}
+ .day [aria-current]{border-radius:8px}
 }
 @media(max-width:540px){
  .toolbar .sort{flex:1 1 48%}
@@ -368,3 +378,54 @@ dialog:has(.projectWorkspace){width:min(1020px,96vw)}
  .draftTop .actions{margin-left:auto}
  .bulkPanel input:not([type=checkbox]),.bulkPanel select,.bulkPanel textarea{font-size:16px}
 }
+
+.projectPanels{min-width:0;display:grid;gap:6px}
+.projectPanel{min-width:0;border-bottom:1px solid var(--line);padding:0 4px}
+.projectPanel summary{cursor:pointer;padding:9px 0;color:var(--green);font-weight:600}
+.projectPanel[open]{padding-bottom:10px}
+.projectPanel :is(strong,small,button){display:block}
+.projectPanel p{margin:4px 0 10px;font-size:14px}
+.projectPanel button{white-space:normal;text-align:left;max-width:100%;overflow-wrap:anywhere;margin:0;padding:5px 0}
+.projectDate+.projectDate{margin-top:10px}
+
+.dashboardHeading,header nav,.heading{flex-wrap:wrap}
+#agenda{margin:0 0 16px;padding:12px 16px}
+#agenda h2{margin:0}
+#agendaGroups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+#agendaGroups>*{display:grid;text-align:left;justify-content:stretch;font-size:14px;color:var(--muted);padding:7px 12px;background:var(--wash);border:0;border-radius:9px}
+#agendaGroups button{color:var(--green)}
+#agendaGroups button:hover{background:#dff1eb}
+#agendaGroups button:first-child strong{color:#ad2929}
+#agendaGroups span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+#latest button{width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;border:0;border-radius:0;color:var(--green)}
+#latest small{text-align:right;font-weight:400}
+article .name{max-width:100%;overflow-wrap:anywhere}
+@media(min-width:951px){
+ .compact article .actions{grid-column:4;margin-top:0}
+}
+@media(max-width:600px){
+ #agendaGroups{grid-template-columns:1fr;gap:4px}
+ #agendaGroups>*{grid-template-columns:110px minmax(0,1fr);padding:8px}
+ #agenda{padding:10px}
+ #pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #pages button{white-space:normal;height:100%;padding:7px 2px}
+ .dashboardHeading .actions{gap:6px}
+ header nav{justify-content:center}
+ #archive{margin-right:0}
+ #archive:after{display:none}
+ #latest button{align-items:start;flex-direction:column;gap:2px}
+ #latest small{text-align:left}
+}
+@media(max-width:385px){
+ #sections button,header nav button{padding:8px}
+ .tools button{padding:8px 6px}
+}
+
+.taskControls{justify-content:space-between;margin-block:6px}
+.taskControls button{font-size:14px;padding:7px 10px}
+.removalList,.removalReview{max-height:48dvh;overflow:auto;margin-top:10px}
+.removalList label{grid-template-columns:22px minmax(0,1fr);align-items:center;padding:10px 6px;cursor:pointer;border-top:1px solid var(--line)}
+.removalList label:has(:checked){background:#ffebea}
+.removalList label:focus-within{outline:2px solid #137ba9;outline-offset:-2px}
+.removalList input{width:20px;height:20px;margin:0;accent-color:#ad2929}
+.removalList small{display:block;font-weight:400}

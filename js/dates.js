@@ -15,14 +15,15 @@ export function eventsFor(project) {
       status:kind==='milestones'?(item.completedAt?'Completed':'Not started'):item?.status||project.status,
       priority:item?.priority||project.priority})
   }
-  add(project.start,'Start')
-  add(project.target,'Deadline')
+  add(project.start,'Start','start')
+  add(project.target,'Deadline','target')
   const goals=new Map((project.goals||[]).map(g=>[g.id,g]))
   for(const goal of goals.values()) if(!goal.archived) add(goal.target,'Goal deadline','goals',goal)
   for(const item of project.tasks) {
+    if(item.archived) continue
     const goal=goals.get(item.goalId)
     if(!goal?.archived) add(item.target,goal?'Checklist deadline':'Task','tasks',item)
   }
-  for(const item of project.milestones) add(item.target,'Milestone','milestones',item)
+  for(const item of project.milestones) if(!item.archived) add(item.target,'Milestone','milestones',item)
   return events
 }

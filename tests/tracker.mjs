@@ -26,10 +26,15 @@ import {eventsFor,key,shift} from '../js/dates.js'
 assert.equal(key(shift(new Date('2024-02-28'),1)),'2024-02-29')
 assert.deepEqual(eventsFor({...base,start:base.target}).map(e=>e.label),['Start','Deadline'])
 assert.equal(eventsFor({...base,start:'',target:''}).length,0)
-import {groups} from '../js/upcoming.js'
+import {agendaGroups,groups} from '../js/upcoming.js'
 const sample=[-2,0,1,2,3,4,5,6,7].map(i=>({...base,target:key(shift(new Date('2024-02-29'),i))}))
 sample.push({...sample[0],archived:true},{...sample[0],status:'Completed'})
 assert.deepEqual(groups(sample,'2024-02-29').map(g=>g.events.length),[1,1,1,5])
+const agenda=agendaGroups(sample,'2024-02-29')
+assert.deepEqual(agenda.map(g=>g.events.length),[1,1,6])
+assert.equal(agenda[2].events[0].date,'2024-03-01')
+assert.equal(agenda[2].events.at(-1).date,'2024-03-06')
+assert.deepEqual(agendaGroups([]).map(g=>g.events.length),[0,0,0])
 import {instantiate} from '../js/library.js'
 const template={...copy,relative:true,start:'2023-12-31',target:'2024-01-01'}
 const draft=instantiate(template,'2024-02-29')
@@ -106,9 +111,72 @@ assert.equal(unlinked.goals[0].guide[0].taskId,null)
 assert.equal(unlinked.goals[0].guide[0].instructions,step.instructions)
 const goalDB={...db,projects:[linked]}
 assert.deepEqual(parse(serialize(goalDB)).projects[0].goals,linked.goals)
-for(const invalid of [{taskId:'wrong'},{resources:['javascript:alert(1)']},{id:goal.id}]) {
+const simpleGuide=structuredClone(goalDB)
+const infoStep={...step,id:'guide-info',position:1,taskId:null,instructions:'',result:'',resources:[]}
+simpleGuide.projects[0].goals[0].guide.push(infoStep)
+const withInfo=parse(serialize(simpleGuide)).projects[0]
+assert.deepEqual(withInfo.goals[0].guide[1],infoStep)
+assert.equal(completion(checklist(withInfo,goal)).total,1)
+const removed=itemChange(withInfo,'tasks',withInfo.tasks[0],null)
+assert.deepEqual(removed.goals[0].guide,[{...step,taskId:null},infoStep])
+assert.deepEqual(parse(serialize({...db,projects:[{...withInfo,...removed}]})).projects[0].goals,removed.goals)
+for(const invalid of [{title:' '},{instructions:123},{result:null},{taskId:'wrong'},{resources:['javascript:alert(1)']},{id:goal.id}]) {
   const bad=structuredClone(goalDB)
   Object.assign(bad.projects[0].goals[0].guide[0],invalid)
   assert.throws(()=>parse(serialize(bad)))
 }
 console.log('Goal, progress, link and guide checks passed')
+
+const tenTasks=Array.from({length:10},(_,i)=>({id:String(i),completedAt:i<3?'now':null}))
+assert.deepEqual(completion([...tenTasks,{...tenTasks[0]}]),{done:3,total:10,percent:30})
+tenTasks[2].completedAt=null
+assert.equal(completion(tenTasks).percent,20)
+assert.equal(completion([...tenTasks,{id:'a'},{id:'b'}]).percent,16.7)
+const archivedDB=structuredClone(goalDB)
+const archivedProject=archivedDB.projects[0]
+Object.assign(archivedProject.tasks[0],{archived:true,target:'2026-12-16'})
+const restoredDB=parse(serialize(archivedDB))
+const archivedTask=restoredDB.projects[0].tasks[0]
+assert.equal(archivedTask.archived,true)
+assert.equal(completion(archivedProject.tasks).total,0)
+assert.equal(completion(checklist(archivedProject,goal)).total,0)
+assert(!eventsFor(archivedProject).some(event=>event.kind==='tasks'))
+assert.equal(archivedProject.goals[0].guide[0].taskId,archivedTask.id)
+archivedTask.archived=false
+assert.equal(completion(restoredDB.projects[0].tasks).total,1)
+archivedTask.archived='false'
+assert.throws(()=>parse(serialize(restoredDB)),/task archive flag/)
+console.log('Unique active task progress and archive checks passed')
+
+// A single date may have several distinct sources, including both project dates.
+const sameDay='2024-03-10'
+const milestone=change({...plan,target:''},itemChange(plan,'milestones',null,{title:'Review',description:'',target:'',completedAt:false}))
+const undated=parse(serialize({...db,projects:[milestone]})).projects[0]
+assert.equal(undated.milestones[0].target,'')
+assert.equal(eventsFor(undated).length,0)
+const scheduled={
+  ...undated,start:sameDay,target:sameDay,
+  goals:[{...undated.goals[0],target:sameDay}],
+  tasks:[{...undated.tasks[0],target:sameDay}],
+  milestones:[{...undated.milestones[0],target:sameDay}]
+}
+const events=eventsFor(scheduled)
+assert.deepEqual(events.map(e=>e.kind),['start','target','goals','tasks','milestones'])
+assert(events.every(e=>e.date===sameDay && e.project===scheduled))
+assert.equal(events[3].item,scheduled.tasks[0])
+assert.deepEqual(groups([scheduled],sameDay).map(g=>g.events.length),[0,4,0,0])
+const moved=change(scheduled,itemChange(scheduled,'tasks',scheduled.tasks[0],{target:'2024-03-11'}))
+assert.equal(moved.tasks[0].id,scheduled.tasks[0].id)
+assert.equal(moved.tasks.length,1)
+assert.deepEqual(groups([moved],sameDay).map(g=>g.events.length),[0,3,1,0])
+const finished=change(moved,itemChange(moved,'milestones',moved.milestones[0],{completedAt:true}))
+assert.deepEqual(groups([finished],sameDay).map(g=>g.events.length),[0,2,1,0])
+const inactive={...finished,status:'Completed',goals:[{...finished.goals[0],archived:true}]}
+assert.equal(groups([inactive],sameDay).flatMap(g=>g.events).length,0)
+assert.equal(groups([{...moved,archived:true}],sameDay).flatMap(g=>g.events).length,0)
+for(const anchor of ['2024-03-10','2024-11-03','2024-12-31']) {
+  const dates=[-1,0,1,2,3,4,5,6,7].map(n=>key(shift(new Date(anchor),n)))
+  const buckets=groups(dates.map((target,id)=>({...base,id,target})),anchor)
+  assert.deepEqual(buckets.map(g=>g.events.map(e=>e.date)),[dates.slice(0,1),dates.slice(1,2),dates.slice(2,3),dates.slice(3,8)])
+}
+console.log('Calendar sources, date changes, optional milestones and upcoming boundaries passed')

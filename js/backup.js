@@ -39,7 +39,7 @@ export function parse(raw) {
       for(const step of g.guide) {
         check(filled(step?.id) && !ids.has(step.id),'guide step ID')
         ids.add(step.id)
-        check([step.title,step.instructions,step.result].every(filled) && string(step.duration),'step title, instructions or expected result')
+        check(filled(step.title) && string(step.instructions) && string(step.result) && string(step.duration),'step title, instructions or expected result')
         check(Number.isSafeInteger(step.position) && step.position>=0,'step order')
         check(Array.isArray(step.resources) && step.resources.every(resourceLink),'resource link (use HTTP or HTTPS)')
         check(step.taskId===null || p.tasks?.some(t=>t?.id===step.taskId && t.goalId===g.id),'linked checklist item')
@@ -54,8 +54,8 @@ export function parse(raw) {
         check(x.completedAt===null || timestamp(x.completedAt),kind+' completion')
         if(kind==='tasks') check(choices.status.includes(x.status) && choices.priority.includes(x.priority)
           && (x.status==='Completed')===!!x.completedAt,'task status or priority')
-        else check(day(x.target),'milestone target')
         if(kind==='tasks') {
+          if(x.archived!==undefined) check(typeof x.archived==='boolean','task archive flag')
           for(const field of ['created','updated']) {
             if(x[field]===undefined) x[field]=null
             check(x[field]===null || timestamp(x[field]),'task '+field+' timestamp')
@@ -108,6 +108,7 @@ export function parse(raw) {
     check(filled(p.name),'name')
     for(const [key,options] of Object.entries(choices)) check(options.includes(p[key]),key)
     for(const key of ['description','goal']) check(string(p[key]),key)
+    if(p.successCriteria!==undefined) check(string(p.successCriteria),'success criteria')
     for(const key of ['start','target']) check(p[key]==='' || day(p[key]),key+' date')
     check(!p.target || p.start<=p.target,'date range')
     check(Array.isArray(p.tags) && p.tags.every(t=>filled(t)&&!t.includes(',')),'tag list')

@@ -1,20 +1,26 @@
 import {$,button,el,field} from './ui.js'
 import {choices} from './projects.js'
-import {draft} from './task-parser.js'
+import {draft,maxImportRows} from './task-parser.js'
 import {validDate} from './task-csv.js'
 
-const normalize=title=>title.trim().toLowerCase()
+const normalize=title=>title.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase()
 
-export function evaluate(rows,project,goalId) {
+export function evaluate(rows,project) {
   const ready=[],issues=new Map()
-  const included=new Set(),duplicates=new Map()
-  const existing=new Set(project.tasks.filter(t=>!goalId || t.goalId===goalId).map(t=>normalize(t.title)))
+  const included=new Map(),duplicates=new Map()
+  const existing=new Set(project.tasks.map(t=>normalize(t.title)))
   const seen=new Set()
   for(const row of rows) {
     if(row.decision==='skip') continue
     const title=normalize(row.title)
+    if(row.decision==='description') {
+      const parent=included.get(row.parent)
+      if(!parent || !title) issues.set(row.key,'Enter text and keep the parent above this line.')
+      else parent.description=[parent.description,row.title.trim()].filter(Boolean).join('\n')
+      continue
+    }
     if(title && (existing.has(title) || seen.has(title))) {
-      duplicates.set(row.key,existing.has(title)?'Already in destination':'Repeated in this list')
+      duplicates.set(row.key,existing.has(title)?'Already in project':'Repeated in this list')
       if(row.duplicate==='skip') continue
       if(row.duplicate!=='keep') {
         issues.set(row.key,'Choose a duplicate action or edit the title.')
@@ -28,8 +34,10 @@ export function evaluate(rows,project,goalId) {
     else if(row.decision==='child' && !included.has(row.parent))
       issues.set(row.key,'Keep the parent above this row or choose Separate task.')
     else {
-      ready.push(row)
-      included.add(row.key)
+      // Description continuations apply to this evaluation only.
+      const task={...row}
+      ready.push(task)
+      included.set(row.key,task)
     }
   }
   return {ready,issues,duplicates}
@@ -58,6 +66,7 @@ export function previewTasks(rows,context,back) {
   const actions=el('div','','actions')
   const submit=button('Import Tasks',confirm,'primary')
   const add=button('Add task',()=>{
+    if(rows.length>=maxImportRows) return
     const row=draft()
     rows.push(row)
     draw(row.key)
@@ -81,8 +90,9 @@ export function previewTasks(rows,context,back) {
   root.append(mode,destination,note,count,list,add,actions)
   let busy=false
   function confirm() {
-    const {ready,issues}=evaluate(rows,selected(),goal.value)
-    if(busy || !ready.length || issues.size || !context.save) return
+    if(busy || !root.isConnected || rows.length>maxImportRows) return
+    const {ready,issues}=evaluate(rows,selected())
+    if(!ready.length || issues.size || !context.save) return
     busy=true
     submit.disabled=true
     try {
@@ -93,7 +103,7 @@ export function previewTasks(rows,context,back) {
   }
   const refs=new Map()
   function refresh() {
-    const {ready,issues,duplicates}=evaluate(rows,selected(),goal.value)
+    const {ready,issues,duplicates}=evaluate(rows,selected())
     const current=selected().tasks.filter(t=>!goal.value || t.goalId===goal.value)
     const original=project.value===p.id && goal.value===(g?.id||'')
     existing.setAttribute('aria-pressed',original)
@@ -101,6 +111,8 @@ export function previewTasks(rows,context,back) {
     other.disabled=!projects.some(x=>x.goals.some(a=>!a.archived && a.id!==g?.id))
     note.textContent='Append '+ready.length+' to '+current.length+' existing tasks. Completed tasks will stay completed.'
     count.textContent=rows.length+' entries · '+ready.length+' ready · '+issues.size+' need review · '+duplicates.size+' possible duplicates'
+    add.disabled=rows.length>=maxImportRows
+    add.textContent=add.disabled?'Limit of '+maxImportRows+' entries reached':'Add task'
     submit.disabled=busy || !ready.length || !!issues.size || !context.save
     for(const row of rows) {
       const ref=refs.get(row.key)
@@ -195,6 +207,7 @@ export function previewTasks(rows,context,back) {
         const review=field(box,'Line '+row.line+' · '+row.review,'decision','',[])
         const options=[['','Choose…'],['task','Separate task'],['skip','Skip line']]
         if(row.parent) options.push(['child','Subtask of '+(rows.find(r=>r.key===row.parent)?.title||'removed entry')])
+        if(row.canDescribe) options.push(['description','Append to parent description'])
         selectOptions(review,options,row.decision)
         review.onchange=()=>{row.decision=review.value;refresh()}
       }

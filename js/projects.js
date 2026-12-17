@@ -22,6 +22,7 @@ export function change(p, fields={}, note='') {
 export function duplicate(source) {
   const {name,section,priority,start,target,tags,description,goal}=source
   const copy=change(null,{name:name+' (copy)',section,priority,start,target,tags,description,goal,status:'Not started'})
+  if(source.successCriteria) copy.successCriteria=source.successCriteria
   return {...copy,...copyChildren(source,copy.id)}
 }
 export function copyChildren(source,projectId) {

@@ -1,7 +1,7 @@
 import {guideView} from './guides.js'
 import {checklistView} from './checklist.js'
 import {choices,copyChildren,now} from './projects.js'
-import {$,button,el,field,stamp} from './ui.js'
+import {$,button,el,field,stamp,taskMeter as meter} from './ui.js'
 
 export function goalChange(p,g,fields) {
   const updated=now()
@@ -14,23 +14,6 @@ export function checklist(p,g) {
 }
 
 export {completion} from './task-progress.js'
-import {completion} from './task-progress.js'
-
-function meter(items) {
-  const {done,total,percent}=completion(items)
-  const box=el('div','','goalMeter')
-  box.setAttribute('role','status')
-  const label=total?done+' of '+total+' checklist items complete':'No checklist items yet.'
-  const row=el('div','','row')
-  row.append(el('small',label),el('strong',percent+'%'))
-  const bar=el('progress')
-  bar.max=total||1
-  bar.value=done
-  bar.setAttribute('aria-label',label+' · '+percent+'%')
-  box.append(row,bar)
-  return box
-}
-
 export function goalActions(modal,update,details,children) {
   function save(p,g,fields,back=false) {
     const {goal,goals}=goalChange(p,g,fields)
@@ -72,14 +55,13 @@ export function goalActions(modal,update,details,children) {
     if(!p.archived) heading.append(button('Add goal',()=>editor(p)))
     root.append(heading)
     if(p.goal && !p.archived) root.append(button('Use objective as success criteria',()=>editor(p,null,p.goal),'textAction'))
-    if(!p.goals.length) root.append(el('small','Add a goal to plan your next actions.'))
     const archived=el('details')
     archived.append(el('summary','Archived goals'))
     for(const g of p.goals) {
       const items=checklist(p,g)
       const card=el('div','','goalCard')
       card.append(button(g.title,()=>open(p,g),'name goalLink'),el('small',g.status+' · '+g.priority+' priority · '+(g.target||'No target date')),meter(items))
-      const next=items.find(t=>!t.completedAt)
+      const next=items.find(t=>!t.archived && !t.completedAt)
       if(next) card.append(el('p','Next action · '+next.title))
       if(g.archived) archived.append(card)
       else root.append(card)
@@ -87,7 +69,7 @@ export function goalActions(modal,update,details,children) {
     if(archived.children.length>1) root.append(archived)
     return root
   }
-  function open(p,g,tab='Overview') {
+  function open(p,g,tab='Overview',retainedList) {
     const readOnly=p.archived||g.archived
     const items=checklist(p,g)
     const root=el('div','','goalWorkspace')
@@ -98,7 +80,8 @@ export function goalActions(modal,update,details,children) {
         button('Archive goal',()=>save(p,g,{archived:true},true)))
     } else if(!p.archived) actions.append(button('Restore goal',()=>save(p,g,{archived:false})))
     root.append(actions,el('small',[p.name,g.status,g.priority+' priority',g.target,g.archived?'Archived':''].filter(Boolean).join(' · ')),meter(items))
-    if(!readOnly && g.status!=='Completed' && items.length && items.every(t=>t.completedAt)) {
+    const active=items.filter(t=>!t.archived)
+    if(!readOnly && g.status!=='Completed' && active.length && active.every(t=>t.completedAt)) {
       const review=el('div','','event')
       review.append(el('strong','All actions complete. Review your success criteria.'),
         el('p',g.criteria||'Confirm that this goal has been met.'),
@@ -113,13 +96,13 @@ export function goalActions(modal,update,details,children) {
       tabs.append(select)
     }
     root.append(tabs)
-    const back=next=>open(next,next.goals.find(item=>item.id===g.id),tab)
+    const back=(next,list)=>open(next,next.goals.find(item=>item.id===g.id),tab,list)
     const context={p,g,items,readOnly,back,children,update,modal,goalChange}
     if(tab==='Guide') root.append(guideView(context))
-    if(tab==='Checklist') root.append(checklistView(context))
+    if(tab==='Checklist') root.append(checklistView(context,retainedList))
     if(tab==='Overview') {
       for(const [title,value] of [['Objective',g.description],['Why this matters',g.reason],['Success criteria',g.criteria]]) {
-        root.append(el('strong',title),el('p',value||'Not specified'))
+        if(value) root.append(el('strong',title),el('p',value))
       }
       if(!readOnly) root.append(button('Suggest a plan',async()=>{
         try {
@@ -127,7 +110,7 @@ export function goalActions(modal,update,details,children) {
           if(root.isConnected && root.closest('dialog').open) suggestPlan(context)
         } catch { $('error').textContent='AI is unavailable. You can still add checklist items and guide steps.' }
       }))
-      const next=items.find(t=>!t.completedAt)
+      const next=items.find(t=>!t.archived && !t.completedAt)
       if(next) root.append(el('strong','Next action'),button(next.title,()=>open(p,g,'Checklist'),'name'))
       root.append(el('small','Created '+stamp(g.created)+' · Updated '+stamp(g.updated)))
       if(!readOnly && !root.querySelector('.event')) root.append(button(g.status==='Completed'?'Reopen goal':'Mark goal complete',

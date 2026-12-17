@@ -14,7 +14,11 @@ Open [localhost:8000](http://localhost:8000) in a modern browser. Use the same a
 
 ## Using the tracker
 
-- Select **New project** to add a project. Choose a section, status and priority. Add a description, dates, goal, tags and notes as needed.
+- **Quick Add** creates a task in a project from the current section. Check the destination before pressing Enter. You can also start a project or capture an idea.
+- **Today & Upcoming** summarizes overdue work, today’s deadlines and the next six days for the selected section. Choose a populated group to open its first item or **View all** for the complete list.
+- The dashboard remembers card or compact view separately from tracker data in this browser. **Clear filters** resets the search, filters, totals selection and latest-five limit within your current section. When more than five projects match, shortcuts to the five most recently updated appear below the list.
+
+- Select **New project** and enter a name. The section defaults to the selected section or Work in All. Change it if needed. Expand **More details** for description, status, priority, dates, goal, success criteria, tags and notes. Collapsing the section keeps your entries.
 - Select a project name to view its dated activity, edit it, add notes, duplicate it or archive it. Copies start with a new history and Not started status.
 - Change status directly on a card or list row. Reopen returns a completed project to In progress.
 - Search names, descriptions, notes and tags. Filter by status, priority, tag and inclusive target dates. Sort by last update, target date, priority or name. Recently updated shows the five most recent matches.
@@ -22,6 +26,10 @@ Open [localhost:8000](http://localhost:8000) in a modern browser. Use the same a
 - Archived projects are excluded from the dashboard. Open **Archived** to restore a project with its history or permanently delete it after confirmation.
 
 Select any dashboard total to see every matching project in the current section. This clears search, filters and the latest-five restriction. Use **Total active** or **Clear filters** to return to the full list.
+
+## Project workspace
+
+Open a project to work directly in **Checklist**. Goals and guides are optional. On narrow screens, **Goals & details** jumps past the checklist. Expand **Overview** for the project description, objective and success criteria, **Guide** for shortcuts to each goal’s instructions, **Notes** for notes and activity, or **Calendar** for the project’s dates in chronological order. These panels use the same records as the checklist and main calendar.
 
 ## Import Tasks
 
@@ -42,7 +50,7 @@ Example list
 * [ ] Review mobile layout
 ```
 
-Each numbered, bulleted or checkbox entry becomes an independent task. Checked items start completed. Indented prose continues the description. Markdown # headings are shown as skipped lines that can be included. Unmarked lines require a choice. For an indented list choose **Separate task** or **Subtask**. A subtask needs its parent earlier in the batch. Each counts separately and parent completion never changes the children. Deleting a parent keeps its subtasks.
+Each numbered, bulleted, checkbox or plain text line becomes a task. Blank lines are ignored. Checked items start completed. Review indented lines before importing. For indented prose you can also choose **Append to parent description**. Markdown # headings are shown as skipped lines that can be included. For an indented list choose **Separate task** or **Subtask**. A subtask needs its parent earlier in the batch. Each counts separately and parent completion never changes the children. Deleting a parent keeps its subtasks.
 
 Example task CSV
 
@@ -54,7 +62,7 @@ Review layout,,,,,true
 
 Only the title column is required. Optional fields default to an empty description, Not started, Medium priority and no due date. Supported statuses are Not started, In progress, On hold and Completed. Priorities are Low, Medium and High. Dates use YYYY-MM-DD. Completion accepts true/false, yes/no and 1/0. If both status and completion are specified, they must agree. Quoted fields can contain commas, newlines or doubled quotes. Fix errors using the reported source line and preview again.
 
-Duplicate checks ignore case and surrounding spaces. General imports check the entire destination project. Goal imports check its own checklist. Choose Skip duplicate, Import separately or Edit title. Nothing is automatically merged. Saved tasks keep their own IDs, timestamps, completion and project or goal links. A failed save leaves the preview available to retry.
+Duplicate checks ignore case, surrounding spaces and differences in repeated whitespace. They compare incoming titles with each other and with all tasks in the destination project, including other goals. Choose Skip duplicate, Import separately or Edit title. Nothing is automatically merged. Saved tasks keep their own IDs, timestamps, completion and project or goal links. A failed save leaves the preview available to retry.
 
 Parsing and preview work locally. Under a row's details, optional **Suggest with AI** lets you review one title before sending a confirmed request. Suggestions can update a draft description, priority and due date. Goal grouping is advisory. The file and remaining rows are never sent automatically.
 
@@ -64,21 +72,27 @@ Open a project and choose **Add goal**. The original project objective stays edi
 
 - **Overview** shows the goal and its next action. Edit, duplicate or archive from here. Open Archived goals inside the project to restore a goal. Archived goals and their checklist deadlines leave scheduling views. Their tasks still count toward project progress.
 - **Checklist** lets you add a title quickly or assign an existing general project task. Select a title to edit notes, due date, priority or assignment. Choose General project task to detach it. Use the arrows to reorder items. Completed rows stay visible unless you select Hide completed. Open More for move and delete actions.
-- **Guide** presents ordered instructions, expected results, durations and optional resource links. Enter one HTTP or HTTPS link per line. Link a step to a checklist item to complete or reopen the same task from either view. The next unfinished linked step is highlighted. Removing or moving the task to another goal preserves the instructions as information.
-- The bar shows completed checklist items divided by all items, with the task count and a percentage rounded to one decimal when needed. Empty checklists show 0%. At 100%, review the success criteria and explicitly mark the goal complete. Guide steps add no extra progress. Each task belongs to at most one goal and counts once per project.
+- **Guide** presents ordered steps. Enter a step title and optionally add instructions, an expected outcome, duration and resource links. Enter one HTTP or HTTPS link per line. Link a step to a checklist item to complete or reopen the same task from either view. The next unfinished linked step is highlighted. Removing or moving the task to another goal preserves the instructions as information.
+- The bar shows completed checklist items divided by all items, with the task count and a percentage rounded to one decimal when needed. Empty checklists show **No tasks yet**. At 100%, review the success criteria and explicitly mark the goal complete. Guide steps add no extra progress. Each task belongs to at most one goal and counts once per project.
 - **Suggest a plan** is optional. Review or redact the description and success criteria, preview the exact request, then confirm one Gemini call. Select and edit individual action and instruction pairs before saving. Unselected proposals are discarded. Manual planning works with AI disabled.
 
 ## Tasks and milestones
 
-Select a project name and use **Add task** or **Add milestone**. Select an item title to edit or delete it. Permanent deletion requires confirmation. Tasks use the same statuses and priorities as projects. Milestones require a target date. Completing an item records the completion time and reopening clears it.
+Select a project name and use **Add task** or **Add milestone**. Select an item title to edit or delete it. Permanent deletion requires confirmation. Tasks use the same statuses and priorities as projects. Tasks and milestones can be saved without a date. Add a date later to put them on the calendar. Completing an item records the completion time and reopening clears it.
 
-Check or uncheck a row to save completion immediately. Use Edit to change its details and More for keyboard-accessible move and delete actions. The project task array sets project order, and position sets order within a goal. Hidden rows still count. Progress counts completed tasks divided by all tasks, including individual recurring occurrences. Projects without tasks show **No tasks yet**. Milestones and the independently editable project status do not affect this calculation. Archiving keeps the entire project together. Duplication resets completions and creates fresh IDs.
+Type a title in **New task** and press Enter to add it and keep typing. Choose **Add task** for the full form, or edit the task later.
+
+Check or uncheck a row to save completion immediately. Use Edit to change its details and More for keyboard-accessible move and delete actions. The project task array sets project order, and position sets order within a goal. Hidden rows still count. Progress counts completed active tasks divided by all active tasks. Each unique task counts once, including unassigned tasks and individual recurring occurrences. Projects without tasks show **No tasks yet**. Milestones and the independently editable project status do not affect this calculation. Archiving keeps the entire project together. Duplication resets completions and creates fresh IDs.
+
+Choose **Remove tasks** to select several tasks by checkbox, or choose **Select all** for the visible checklist. Archived tasks and hidden completed tasks are excluded. Review the selection with **Remove selected**, then choose **Delete permanently**. Removing tasks from a goal also deletes them from the project.
+
+Use **More → Archive task** to exclude a task from progress and scheduling while keeping its completion state and guide links. Open **Archived tasks** and select **Restore task** to include it again. Archiving a goal alone keeps its tasks in project progress.
 
 Choose **Repeat** and a due date for daily, weekly or monthly tasks. Completing a task creates one successor based on its scheduled date, even when that date has already passed. Monthly schedules clamp to the last available day and return to the original day when possible. Reopening and completing the same occurrence again does not create another successor. Select **None** to stop future generation. Existing occurrences remain, including any already scheduled. Copies and templates take one task per series.
 
 ## Calendar, upcoming work and timeline
 
-- **Calendar** shows Monday–Sunday weeks or full months. Use the arrows and Today, or the mobile agenda. Select an event to open it. Goal deadline and Checklist deadline entries appear once each. Status and priority apply to the event. Open milestones use Not started and inherit project priority. Search, tags and target ranges apply to the parent project. Dates use the local calendar.
+- **Calendar** shows Monday–Sunday weeks or full months. Use the arrows and Today, or the mobile agenda. Select an event to open its source. Saving a task or milestone from the calendar returns to the same period. Removing its date removes the event and keeps the record. Goal deadline and Checklist deadline entries appear once each. Status and priority apply to the event. Open milestones use Not started and inherit project priority. Search, tags and target ranges apply to the parent project. Dates use the local calendar.
 - **Today & Upcoming** groups unfinished project and goal deadlines, checklist items, tasks and milestones into overdue, today, tomorrow and days two through six from today. Complete tasks directly. An unfinished child remains visible even when its parent is completed. Archived projects and their children are excluded.
 - **Timeline** groups overlapping projects by section. Use **Fit all** for the full span, **Today** for the current month, or the month controls. Select a row to open details. Missing dates appear separately. The editor rejects reversed ranges.
 
@@ -96,7 +110,7 @@ Select **Help** beside AI assistant, type a tracker question and press Enter, or
 
 Projects stay in localStorage in this browser profile and origin. They do not sync across devices. Clearing site data or ending private browsing can erase projects. Export backups regularly.
 
-The storage key remains `project-tracker.v1`. Versions 1–3 upgrade in memory to schema 4. The first persistent write keeps a migration snapshot in the same browser using the key suffix `.original`, `.v2-original` or `.v3-original` as applicable. Earlier copies are preserved. Existing IDs, completion records and project relationships remain intact. Unknown task creation and update dates are left null. New task records include timestamps and optional parent task IDs. If the write fails the original remains unchanged. Close older tabs before editing. Older application versions cannot read version 4.
+The storage key remains `project-tracker.v1`. Versions 1–3 upgrade in memory to schema 4. The first persistent write keeps a migration snapshot in the same browser using the key suffix `.original`, `.v2-original` or `.v3-original` as applicable. Earlier copies are preserved. Existing IDs, completion records and project relationships remain intact. Unknown task creation and update dates are left null. New task records include timestamps and optional parent task IDs. If the write fails the original remains unchanged. Close older tabs before editing. Older application versions cannot read version 4. Earlier builds with stricter validation may reject data containing undated milestones or guide steps with blank instructions or outcomes.
 
 **Export** downloads version 4 JSON including projects, goals, guide steps, checklist links, notes, archives, activity, tasks, milestones, recurrence, ideas and templates. CSV includes project rows only. Formula-like fields are prefixed with an apostrophe for spreadsheet safety. Neither format includes AI credentials or quota counters.
 

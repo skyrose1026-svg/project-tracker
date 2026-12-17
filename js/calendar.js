@@ -56,18 +56,21 @@ export function renderCalendar(projects,open,filters) {
       label.append(el('span',date.getUTCDate(),'dayNumber'),el('span',full.format(date),'agendaDate'))
       if(iso===current) label.setAttribute('aria-current','date')
       cell.append(label)
-      for(const event of events.get(iso)||[]) {
+      const scheduled=events.get(iso)||[]
+      if(scheduled.length>1) label.append(el('span',scheduled.length+' events','agendaCount'))
+      for(const event of scheduled) {
         const {project,label,name,status,priority}=event
         const title=event.item?name+' · '+project.name:name
         const item=button('',()=>open(event,()=>{
           const entries=Array.from(grid.querySelectorAll('.calendarItem'))
-          const updated=entries.find(b=>b.dataset.record===(event.item||project).id && b.firstChild.textContent===label)
+          const updated=entries.find(b=>b.dataset.record===(event.item||project).id && b.dataset.source===event.kind)
           ;(updated || entries.find(b=>b.dataset.project===project.id) || $('today')).focus()
         }),'calendarItem '+project.section)
         item.dataset.project=project.id
+        item.dataset.source=event.kind
         item.dataset.record=(event.item||project).id
         item.append(el('strong',label),el('span',title))
-        if(event.kind==='tasks' && status==='Completed') {
+        if(status==='Completed') {
           item.classList.add('finished')
           item.append(el('small','✓ Completed'))
         }
@@ -76,7 +79,7 @@ export function renderCalendar(projects,open,filters) {
         cell.append(item)
         total++
       }
-      if(!events.has(iso)) cell.classList.add('noEvents')
+      if(!scheduled.length) cell.classList.add('noEvents')
       grid.append(cell)
     }
     $('calendarEmpty').textContent=total?'':'No matching dates this '+(weekly?'week.':'month.')
